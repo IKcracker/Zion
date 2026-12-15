@@ -14,7 +14,9 @@
     "@zion/config": "workspace:*",
     "@zion/database": "workspace:*",
     "@zion/http": "workspace:*",
+    "@zion/mcp": "workspace:*",
     "@zion/queue": "workspace:*",
+    "@zion/security": "workspace:*",
     "@zion/validators": "workspace:*",
     "fastify": "^5.12.9",
     "tsx": "^4.23.16",
@@ -22,7 +24,7 @@
   },
   "devDependencies": {
     "eslint": "^10.17.0",
-    "typescript": "5.9.3",
-    "jose": "^6.3.1"
+    "jose": "^6.3.1",
+    "typescript": "5.9.3"
   }
 }

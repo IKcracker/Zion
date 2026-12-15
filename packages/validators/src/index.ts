@@ -204,3 +204,118 @@ export const updateProfileSchema = z.object({ fullName: optionalText(120) });
 export type CreateOrganisationInput = z.infer<typeof createOrganisationSchema>;
 export type CreateClientInput = z.infer<typeof createClientSchema>;
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+
+// ── MCP (Phase 2) ──────────────────────────────────────────────
+// Mirrors the Postgres enums in 20261215120000_mcp_infrastructure.sql and @zion/security.
+export const MCP_AUTH_TYPES = ["none", "bearer", "api_key"] as const;
+export const MCP_OPERATION_TYPES = ["read", "write", "delete", "execute"] as const;
+export const MCP_RISK_LEVELS = ["low", "medium", "high", "critical"] as const;
+export const MCP_POLICY_MODES = ["default", "allow", "approval", "deny"] as const;
+export const MCP_SCOPES = ["tools:list", "tools:read", "actions:propose"] as const;
+export const MCP_EXECUTION_STATUSES = [
+  "denied",
+  "awaiting_approval",
+  "running",
+  "succeeded",
+  "failed",
+  "cancelled",
+] as const;
+export const APPROVAL_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+  "expired",
+  "executed",
+  "failed",
+  "cancelled",
+] as const;
+
+const secretSchema = z.string().min(1, "Enter the secret").max(8192);
+const headerNameSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9-]{1,64}$/, "Letters, digits and hyphens only");
+const reservedHeaders = new Set(["host", "content-length", "content-type", "cookie", "connection"]);
+
+/** Credential input: write-only. The API encrypts it and never returns it. */
+export const credentialInputSchema = z
+  .discriminatedUnion("authType", [
+    z.object({ authType: z.literal("none") }),
+    z.object({ authType: z.literal("bearer"), secret: secretSchema }),
+    z.object({
+      authType: z.literal("api_key"),
+      secret: secretSchema,
+      headerName: headerNameSchema,
+    }),
+  ])
+  .refine((v) => v.authType !== "api_key" || !reservedHeaders.has(v.headerName.toLowerCase()), {
+    message: "This header cannot carry a credential",
+    path: ["headerName"],
+  });
+
+const mcpUrlSchema = z.url({ protocol: /^https?$/ }).max(2048);
+
+export const createMcpConnectionSchema = z.object({
+  environmentId: idSchema,
+  name: trimmed(120).min(1),
+  namespace: z
+    .string()
+    .trim()
+    .regex(/^[a-z][a-z0-9_]{1,23}$/, "2–24 lowercase letters, digits or underscores")
+    .optional(),
+  description: trimmed(2000).default(""),
+  url: mcpUrlSchema,
+  credential: credentialInputSchema,
+  timeoutMs: z.coerce.number().int().min(1000).max(60000).default(15000),
+  rateLimitPerMinute: z.coerce.number().int().min(1).max(600).default(60),
+});
+export const updateMcpConnectionSchema = z
+  .object({
+    name: trimmed(120).min(1),
+    description: trimmed(2000),
+    url: mcpUrlSchema,
+    timeoutMs: z.coerce.number().int().min(1000).max(60000),
+    rateLimitPerMinute: z.coerce.number().int().min(1).max(600),
+  })
+  .partial();
+
+export const updateToolPolicySchema = z
+  .object({
+    reviewStatus: z.enum(["approved", "rejected"]),
+    enabled: z.boolean(),
+    riskLevel: z.enum(MCP_RISK_LEVELS),
+    operationType: z.enum(MCP_OPERATION_TYPES),
+    approvalRequired: z.boolean(),
+    policyMode: z.enum(MCP_POLICY_MODES),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to update");
+
+export const executeToolSchema = z.object({
+  arguments: z.record(z.string(), z.unknown()).default({}),
+});
+export const rejectApprovalSchema = z.object({ reason: optionalText(1000) });
+
+export const createMcpTokenSchema = z.object({
+  environmentId: idSchema,
+  name: trimmed(120).min(1),
+  scopes: z.array(z.enum(MCP_SCOPES)).min(1).max(3),
+  expiresInDays: z.coerce.number().int().min(1).max(90).default(30),
+});
+
+export const listExecutionsQuery = organisationScopeQuery.extend({
+  connectionId: idSchema.optional(),
+  toolId: idSchema.optional(),
+  status: z.enum(MCP_EXECUTION_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  cursor: z.string().max(200).optional(),
+});
+export const listApprovalsQuery = organisationScopeQuery.extend({
+  status: z.enum(APPROVAL_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export const listMcpConnectionsQuery = organisationScopeQuery.extend({
+  projectId: idSchema.optional(),
+});
+
+export type CreateMcpConnectionInput = z.infer<typeof createMcpConnectionSchema>;

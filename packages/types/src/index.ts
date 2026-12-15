@@ -25,7 +25,11 @@ export type ErrorCode =
   | "CONFLICT"
   | "RATE_LIMITED"
   | "INTERNAL_ERROR"
-  | "SERVICE_UNAVAILABLE";
+  | "SERVICE_UNAVAILABLE"
+  | "MCP_CONNECTION_FAILED"
+  | "MCP_TIMEOUT"
+  | "EGRESS_BLOCKED"
+  | "INVALID_ARGUMENTS";
 
 export type DependencyStatus = "ok" | "error" | "not_configured";
 

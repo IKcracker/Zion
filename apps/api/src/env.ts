@@ -7,6 +7,7 @@ import {
   portSchema,
   z,
 } from "@zion/config";
+import { mcpEnvShape } from "@zion/mcp/env";
 
 export const apiEnvSchema = baseServerEnvSchema.extend({
   API_HOST: hostSchema(),
@@ -21,6 +22,7 @@ export const apiEnvSchema = baseServerEnvSchema.extend({
     (v) => (v === "" ? undefined : v),
     z.string().min(32).optional(),
   ),
+  ...mcpEnvShape,
 });
 
 export type ApiEnv = ReturnType<typeof loadApiEnv>;

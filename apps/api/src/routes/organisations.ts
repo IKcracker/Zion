@@ -14,6 +14,7 @@ import {
 } from "@zion/validators";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { decodeCursor, encodeCursor } from "../lib/cursor";
 import { callerOf, found, requireMember, requirePermission } from "../lib/access";
 import type { ApiDeps } from "../lib/context";
 import { many, one, updateSet } from "../lib/sql";
@@ -26,17 +27,6 @@ const memberParams = z.object({ id: idSchema, userId: idSchema });
 const invitationParams = z.object({ id: idSchema, invitationId: idSchema });
 
 const hashToken = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
-
-/** Opaque cursor for (created_at, id) keyset pagination. */
-const encodeCursor = (createdAt: Date | string, id: string) =>
-  Buffer.from(`${new Date(createdAt).toISOString()}|${id}`).toString("base64url");
-function decodeCursor(cursor: string): [string, string] {
-  const [createdAt, id] = Buffer.from(cursor, "base64url").toString("utf8").split("|");
-  if (!createdAt || !id || Number.isNaN(Date.parse(createdAt)) || !idSchema.safeParse(id).success) {
-    throw new HttpError(400, "BAD_REQUEST", "Invalid cursor.");
-  }
-  return [createdAt, id];
-}
 
 /** Admin-level roles may only be granted, changed or removed by owners (blueprint §12). */
 async function assertCanChangeMember(

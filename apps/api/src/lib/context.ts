@@ -1,8 +1,15 @@
 import type { TokenVerifier } from "@zion/auth";
 import type { ScopedDatabase } from "@zion/database";
+import type { McpServiceDeps } from "@zion/mcp";
+import type { EgressPolicy } from "@zion/security";
 
 /** Dependencies shared by every route module. */
 export interface ApiDeps {
   db: ScopedDatabase;
   verifyToken: TokenVerifier;
+  /** MCP service: vault (null when unconfigured), guarded fetch and the same scoped database. */
+  mcp: McpServiceDeps & { egress: EgressPolicy };
+  /** Signs external MCP client tokens; undefined disables token issuance (503). */
+  mcpTokenSecret?: string;
+  mcpGatewayUrl: string;
 }
