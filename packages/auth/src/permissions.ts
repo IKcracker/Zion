@@ -8,6 +8,8 @@ export type Permission =
   | "clients.create"
   | "projects.manage"
   | "mcp.configure"
+  | "tools.read"
+  | "tools.write"
   | "ai.chat"
   | "tickets.investigate"
   | "fixes.propose"
@@ -30,6 +32,8 @@ const MATRIX: Record<Permission, Record<OrgRole, Grant>> = {
   "clients.create":      { owner: "all",    admin: "all",    manager: "all",      developer: "none",     support: "none",     viewer: "none" },
   "projects.manage":     { owner: "all",    admin: "all",    manager: "all",      developer: "assigned", support: "none",     viewer: "none" },
   "mcp.configure":       { owner: "all",    admin: "all",    manager: "assigned", developer: "assigned", support: "none",     viewer: "none" },
+  "tools.read":          { owner: "all",    admin: "all",    manager: "all",      developer: "all",      support: "all",      viewer: "none" },
+  "tools.write":         { owner: "all",    admin: "all",    manager: "all",      developer: "all",      support: "none",     viewer: "none" },
   "ai.chat":             { owner: "all",    admin: "all",    manager: "all",      developer: "all",      support: "all",      viewer: "none" },
   "tickets.investigate": { owner: "all",    admin: "all",    manager: "all",      developer: "all",      support: "all",      viewer: "none" },
   "fixes.propose":       { owner: "all",    admin: "all",    manager: "all",      developer: "all",      support: "none",     viewer: "none" },
