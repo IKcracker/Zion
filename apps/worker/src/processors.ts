@@ -1,5 +1,6 @@
 import type { QueueName } from "@zion/types";
 import { UnrecoverableError, type Job, type Processor } from "bullmq";
+import { sweepConnectionHealth, type HealthSweepDeps } from "./mcp-health";
 
 export type JobHandler = (job: Job) => Promise<unknown>;
 export type HandlerMap = Record<string, JobHandler>;
@@ -14,6 +15,11 @@ export const registry: Partial<Record<QueueName, HandlerMap>> = {
     "maintenance.ping": async (job) => ({ pongAt: new Date().toISOString(), jobId: job.id }),
   },
 };
+
+/** Handlers that need a database and MCP runtime (registered only when DATABASE_URL is set). */
+export function mcpHandlers(deps: HealthSweepDeps): HandlerMap {
+  return { "mcp.health_sweep": () => sweepConnectionHealth(deps) };
+}
 
 /** Routes a job to its handler by name. Unknown names fail without retry. */
 export function dispatch(handlers: HandlerMap): Processor {

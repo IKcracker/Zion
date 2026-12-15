@@ -11,8 +11,11 @@
   },
   "dependencies": {
     "@zion/config": "workspace:*",
+    "@zion/database": "workspace:*",
     "@zion/http": "workspace:*",
+    "@zion/mcp": "workspace:*",
     "@zion/queue": "workspace:*",
+    "@zion/security": "workspace:*",
     "@zion/types": "workspace:*",
     "bullmq": "^6.7.14",
     "tsx": "^4.23.16"
