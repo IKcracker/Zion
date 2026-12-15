@@ -29,7 +29,9 @@ export type ErrorCode =
   | "MCP_CONNECTION_FAILED"
   | "MCP_TIMEOUT"
   | "EGRESS_BLOCKED"
-  | "INVALID_ARGUMENTS";
+  | "INVALID_ARGUMENTS"
+  | "BUDGET_EXCEEDED"
+  | "AI_PROVIDER_ERROR";
 
 export type DependencyStatus = "ok" | "error" | "not_configured";
 

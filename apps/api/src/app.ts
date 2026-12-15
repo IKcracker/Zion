@@ -1,3 +1,4 @@
+import { createProvider, type ProviderFactory } from "@zion/ai";
 import { createTokenVerifier, TokenError, type TokenVerifier } from "@zion/auth";
 import {
   createPool,
@@ -13,10 +14,11 @@ import type { ApiDeps } from "./lib/context";
 import { mapDatabaseError } from "./lib/db-errors";
 import { clientRoutes } from "./routes/clients";
 import { organisationRoutes } from "./routes/organisations";
+import { aiRoutes } from "./routes/ai";
 import { mcpRoutes } from "./routes/mcp";
 import { projectRoutes } from "./routes/projects";
 
-export const API_VERSION = "0.3.0";
+export const API_VERSION = "0.4.0";
 
 export interface BuildApiOptions {
   logging?: boolean;
@@ -26,6 +28,8 @@ export interface BuildApiOptions {
   verifyToken?: TokenVerifier;
   /** Injected in tests (e.g. a fetch that reaches the in-process synthetic server). */
   mcp?: Partial<ReturnType<typeof mcpRuntime>>;
+  /** Injected in tests: deterministic providers and the simulated-provider switch. */
+  ai?: { createProvider?: ProviderFactory; simulatedEnabled?: boolean };
 }
 
 const notConfigured = (what: string) =>
@@ -97,11 +101,21 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
           mcp: { db: scopedDb, vault: runtime.vault, fetch: runtime.fetch, egress: runtime.egress },
           mcpTokenSecret: env.ZION_MCP_TOKEN_SECRET,
           mcpGatewayUrl: env.ZION_MCP_GATEWAY_URL,
+          ai: {
+            db: scopedDb,
+            vault: runtime.vault,
+            mcp: { db: scopedDb, vault: runtime.vault, fetch: runtime.fetch },
+            createProvider: options.ai?.createProvider ?? createProvider,
+            simulatedEnabled:
+              options.ai?.simulatedEnabled ??
+              (env.ZION_ENABLE_SIMULATED_AI && env.NODE_ENV !== "production"),
+          },
         };
         await organisationRoutes(secured, deps);
         await clientRoutes(secured, deps);
         await projectRoutes(secured, deps);
         await mcpRoutes(secured, deps);
+        await aiRoutes(secured, deps);
       });
     },
     { prefix: "/api/v1" },

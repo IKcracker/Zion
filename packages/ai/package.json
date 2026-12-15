@@ -1,0 +1,27 @@
+{
+  "name": "@zion/ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@zion/auth": "workspace:*",
+    "@zion/database": "workspace:*",
+    "@zion/http": "workspace:*",
+    "@zion/mcp": "workspace:*",
+    "@zion/security": "workspace:*",
+    "openai": "^7.74.1"
+  },
+  "devDependencies": {
+    "@zion/config": "workspace:*",
+    "eslint": "^10.17.0",
+    "typescript": "5.9.3"
+  }
+}

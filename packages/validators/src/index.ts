@@ -319,3 +319,109 @@ export const listMcpConnectionsQuery = organisationScopeQuery.extend({
 });
 
 export type CreateMcpConnectionInput = z.infer<typeof createMcpConnectionSchema>;
+
+// ───────────────────────────── AI workspace (Phase 3) ─────────────────────────────
+
+export const AI_PROVIDER_KINDS = ["anthropic", "openai", "simulated"] as const;
+export const AI_CONVERSATION_VISIBILITIES = ["private", "project"] as const;
+export const AI_ATTACHMENT_MAX_BYTES = 200 * 1024;
+export const AI_ATTACHMENTS_MAX_TOTAL_BYTES = 512 * 1024;
+
+const apiKey = z
+  .string()
+  .trim()
+  .min(8, "Enter the provider's API key.")
+  .max(500)
+  .regex(/^[\x21-\x7e]+$/, "API keys contain no spaces or special characters.");
+const price = z.coerce.number().min(0).max(10_000);
+
+export const createAiProviderSchema = z
+  .object({
+    organisationId: idSchema,
+    kind: z.enum(AI_PROVIDER_KINDS),
+    name: z.string().trim().min(1).max(80),
+    apiKey: apiKey.optional(),
+  })
+  .refine((v) => v.kind === "simulated" || v.apiKey, {
+    message: "An API key is required.",
+    path: ["apiKey"],
+  });
+export const updateAiProviderSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80).optional(),
+    status: z.enum(["active", "disabled"]).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+export const aiProviderKeySchema = z.object({ apiKey });
+
+export const updateAiModelSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    isDefault: z.literal(true).optional(),
+    inputPrice: price.optional(),
+    outputPrice: price.optional(),
+    cacheReadPrice: price.nullable().optional(),
+    cacheWritePrice: price.nullable().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+
+export const aiSettingsSchema = z.object({
+  organisationId: idSchema,
+  aiInstructions: z.string().max(20_000),
+});
+
+export const createConversationSchema = z.object({
+  environmentId: idSchema.nullable().optional(),
+  modelId: idSchema.optional(),
+  title: z.string().trim().min(1).max(200).optional(),
+  visibility: z.enum(AI_CONVERSATION_VISIBILITIES).default("private"),
+  toolsEnabled: z.boolean().default(true),
+});
+export const updateConversationSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    modelId: idSchema.optional(),
+    visibility: z.enum(AI_CONVERSATION_VISIBILITIES).optional(),
+    environmentId: idSchema.nullable().optional(),
+    toolsEnabled: z.boolean().optional(),
+    archived: z.boolean().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+export const listConversationsQuery = organisationScopeQuery.extend({
+  projectId: idSchema.optional(),
+  archived: z.enum(["true", "false"]).default("false"),
+});
+
+/** Text attachments only; images, PDFs and office files arrive with the knowledge engine. */
+export const AI_ATTACHMENT_MEDIA_TYPE =
+  /^(text\/[a-z0-9.+-]+|application\/(json|xml|x-yaml|yaml|x-sh|javascript|typescript|sql|x-ndjson))$/;
+const attachmentSchema = z.object({
+  fileName: z.string().trim().min(1).max(200),
+  mediaType: z.string().regex(AI_ATTACHMENT_MEDIA_TYPE, "Only text files can be attached."),
+  content: z
+    .string()
+    .refine(
+      (s) => new TextEncoder().encode(s).length <= AI_ATTACHMENT_MAX_BYTES,
+      "Each file is limited to 200 KB.",
+    )
+    .refine((s) => !s.includes("\u0000"), "Binary files cannot be attached."),
+});
+export const sendMessageSchema = z
+  .object({
+    text: z.string().trim().min(1, "Write a message.").max(50_000),
+    attachments: z.array(attachmentSchema).max(5).default([]),
+  })
+  .refine(
+    (v) =>
+      v.attachments.reduce((n, a) => n + new TextEncoder().encode(a.content).length, 0) <=
+      AI_ATTACHMENTS_MAX_TOTAL_BYTES,
+    { message: "Attachments are limited to 512 KB in total.", path: ["attachments"] },
+  );
+
+export const usageQuery = organisationScopeQuery.extend({ projectId: idSchema.optional() });
+export const usageLimitSchema = z.object({
+  organisationId: idSchema,
+  projectId: idSchema.nullable().default(null),
+  monthlyCostUsd: z.coerce.number().positive().max(1_000_000),
+  warnPercent: z.coerce.number().int().min(1).max(100).default(80),
+});

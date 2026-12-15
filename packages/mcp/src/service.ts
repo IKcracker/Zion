@@ -262,7 +262,7 @@ export interface ExecuteRequest {
   caller: CallerContext;
   tool: ToolSelector;
   arguments: unknown;
-  channel: "rest" | "gateway";
+  channel: "rest" | "gateway" | "ai";
   /** Gateway token scopes; omitted for REST sessions. */
   scopes?: readonly string[];
   clientRegistrationId?: string;

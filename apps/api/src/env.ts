@@ -23,6 +23,11 @@ export const apiEnvSchema = baseServerEnvSchema.extend({
     z.string().min(32).optional(),
   ),
   ...mcpEnvShape,
+  /** Development only: offers the deterministic simulated AI provider (ignored in production). */
+  ZION_ENABLE_SIMULATED_AI: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
 });
 
 export type ApiEnv = ReturnType<typeof loadApiEnv>;

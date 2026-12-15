@@ -1,6 +1,6 @@
 {
   "name": "@zion/api",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@zion/ai": "workspace:*",
     "@zion/auth": "workspace:*",
     "@zion/config": "workspace:*",
     "@zion/database": "workspace:*",

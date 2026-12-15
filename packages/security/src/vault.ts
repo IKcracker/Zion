@@ -60,6 +60,9 @@ export function generateVaultKey(id = "k1"): string {
 export const credentialContext = (organisationId: string, credentialId: string) =>
   `credential:${organisationId}:${credentialId}`;
 
+export const aiProviderContext = (organisationId: string, providerId: string) =>
+  `ai-provider:${organisationId}:${providerId}`;
+
 export function createVault(keys: VaultKey[]): Vault {
   const [active] = keys;
   if (!active) throw new VaultError("At least one vault key is required.");
