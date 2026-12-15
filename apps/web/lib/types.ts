@@ -321,6 +321,7 @@ export interface Conversation {
   title: string;
   visibility: "private" | "project";
   toolsEnabled: boolean;
+  knowledgeEnabled: boolean;
   createdBy: string;
   createdByName: string | null;
   archivedAt: string | null;
@@ -389,6 +390,7 @@ export interface ConversationHistory {
   messages: ChatMessage[];
   attachments: ChatAttachment[];
   toolCalls: ChatToolCall[];
+  sources: ChatSource[];
 }
 
 export interface UsageLimit {
@@ -417,4 +419,156 @@ export interface UsageSummary {
   limits: UsageLimit[];
   scope: "organisation" | "projects" | "self";
   canManageLimits: boolean;
+}
+
+// ── Knowledge (Phase 4) ─────────────────────────────
+
+/** A knowledge excerpt cited by a user message ([n]); unavailable once deleted, replaced or hidden. */
+export interface ChatSource {
+  messageId: string;
+  n: number;
+  documentId: string | null;
+  documentTitle: string | null;
+  versionNumber: number | null;
+  heading: string | null;
+  page: number | null;
+  available: boolean;
+}
+
+export type KnowledgeScope = "organisation" | "client" | "project";
+export type KnowledgeStatus = "pending" | "processing" | "ready" | "failed" | "superseded";
+
+export interface KnowledgeCollection {
+  id: string;
+  organisationId: string;
+  scope: KnowledgeScope;
+  clientId: string | null;
+  clientName: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  name: string;
+  description: string;
+  documentCount: number;
+  canManage: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeDocument {
+  id: string;
+  collectionId: string;
+  title: string;
+  category: string;
+  sourceKind: "upload" | "article";
+  status: KnowledgeStatus;
+  errorMessage: string | null;
+  chunkCount: number;
+  latestVersion: number;
+  currentVersion: number | null;
+  jobStatus: "queued" | "running" | "succeeded" | "failed" | null;
+  jobStage: string | null;
+  jobProgress: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeVersion {
+  id: string;
+  version: number;
+  fileName: string;
+  mediaType: string;
+  sizeBytes: number;
+  sha256: string;
+  status: KnowledgeStatus;
+  charCount: number | null;
+  pageCount: number | null;
+  chunkCount: number;
+  embeddingModel: string | null;
+  warning: string | null;
+  errorMessage: string | null;
+  indexedAt: string | null;
+  createdAt: string;
+  createdByName: string | null;
+}
+
+export interface KnowledgeJob {
+  id: string;
+  versionId: string;
+  reason: "upload" | "reindex";
+  status: "queued" | "running" | "succeeded" | "failed";
+  stage: string;
+  progress: number;
+  attempts: number;
+  errorMessage: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface KnowledgeChunk {
+  ordinal: number;
+  heading: string;
+  page: number | null;
+  content: string;
+  tokenCount: number;
+  embedded: boolean;
+}
+
+export interface KnowledgeDocumentDetail {
+  document: KnowledgeDocument & { canManage: boolean };
+  collection: KnowledgeCollection;
+  versions: KnowledgeVersion[];
+  jobs: KnowledgeJob[];
+  chunks: KnowledgeChunk[];
+  articleText: string | null;
+}
+
+export interface KnowledgeResult {
+  n: number;
+  chunkId: string;
+  documentId: string;
+  documentTitle: string;
+  category: string;
+  versionNumber: number;
+  fileName: string;
+  collectionName: string;
+  scope: KnowledgeScope;
+  heading: string;
+  page: number | null;
+  content: string;
+  score: number;
+}
+
+export interface ProjectMemory {
+  id: string;
+  projectId: string;
+  environmentId: string | null;
+  environmentName: string | null;
+  statement: string;
+  details: string;
+  sourceKind: "manual" | "conversation";
+  sourceConversationId: string | null;
+  status: "proposed" | "verified" | "rejected";
+  version: number;
+  proposedBy: string | null;
+  proposedByName: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ArchitecturalDecision {
+  id: string;
+  number: number;
+  title: string;
+  status: "proposed" | "accepted" | "superseded" | "deprecated" | "rejected";
+  context: string;
+  decision: string;
+  consequences: string;
+  supersededByNumber: number | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -129,3 +129,49 @@ export const TOOL_CALL_TONE: Record<string, Tone> = {
   invalid: "error",
   skipped: "neutral",
 };
+
+// ── Knowledge ─────────────────────────────
+export const KNOWLEDGE_STATUS_TONE: Record<string, Tone> = {
+  pending: "info",
+  processing: "info",
+  ready: "success",
+  failed: "error",
+  superseded: "neutral",
+};
+export const MEMORY_TONE: Record<string, Tone> = {
+  proposed: "warning",
+  verified: "success",
+  rejected: "neutral",
+};
+export const ADR_TONE: Record<string, Tone> = {
+  proposed: "warning",
+  accepted: "success",
+  superseded: "neutral",
+  deprecated: "neutral",
+  rejected: "neutral",
+};
+export const SCOPE_LABEL: Record<string, string> = {
+  organisation: "Shared with the organisation",
+  client: "Client",
+  project: "Project",
+};
+export const formatBytes = (bytes: number) =>
+  bytes < 1024
+    ? `${bytes} B`
+    : bytes < 1024 * 1024
+      ? `${(bytes / 1024).toFixed(1)} KB`
+      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+/** Indexing state for a document row: the latest job wins while it is queued or running. */
+export function documentState(d: {
+  status: string;
+  jobStatus: string | null;
+  jobStage: string | null;
+  jobProgress: number | null;
+}): { text: string; busy: boolean } {
+  if (d.jobStatus === "queued") return { text: "Queued", busy: true };
+  if (d.jobStatus === "running") {
+    return { text: `${label(d.jobStage ?? "processing")} · ${d.jobProgress ?? 0}%`, busy: true };
+  }
+  return { text: label(d.status), busy: false };
+}

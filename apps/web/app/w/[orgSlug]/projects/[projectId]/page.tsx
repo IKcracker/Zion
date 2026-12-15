@@ -89,6 +89,12 @@ async function ProjectView({ params }: Pick<Props, "params">) {
         }
         actions={
           <div className="flex items-center gap-2">
+            <Link
+              className="mr-2 text-sm text-primary hover:underline"
+              href={`${base}/projects/${project.id}/knowledge`}
+            >
+              Knowledge →
+            </Link>
             <Link className="mr-2 text-sm text-primary hover:underline" href={`${base}/ai`}>
               AI workspace →
             </Link>

@@ -20,6 +20,7 @@ import {
   renameConversation,
   updateConversation,
 } from "@/app/ai-actions";
+import { proposeMemory } from "@/app/knowledge-actions";
 import { ActionForm } from "@/components/action-form";
 import { Markdown } from "@/components/markdown";
 import type { ActionState } from "@/lib/action-state";
@@ -28,6 +29,7 @@ import type {
   AiModel,
   ChatAttachment,
   ChatMessage,
+  ChatSource,
   ChatToolCall,
   ConversationDetail,
   ConversationHistory,
@@ -42,6 +44,7 @@ type StreamEvent =
   | { type: "text"; delta: string }
   | { type: "thinking" }
   | { type: "notice"; message: string }
+  | { type: "sources"; sources: LiveSource[] }
   | { type: "tool_call"; callId: string; name: string }
   | {
       type: "tool_result";
@@ -53,6 +56,15 @@ type StreamEvent =
     }
   | { type: "usage"; inputTokens: number; outputTokens: number; costUsd: number }
   | ({ type: "done" } & Outcome);
+
+interface LiveSource {
+  n: number;
+  documentId: string;
+  documentTitle: string;
+  versionNumber: number;
+  heading: string;
+  page: number | null;
+}
 
 type Segment =
   | { kind: "text"; text: string }
@@ -74,6 +86,7 @@ interface Pending {
   modelName: string | null;
   segments: Segment[];
   notices: string[];
+  sources: LiveSource[];
   thinking: boolean;
   usage: { inputTokens: number; outputTokens: number; costUsd: number } | null;
   done: Outcome | null;
@@ -107,6 +120,8 @@ function apply(p: Pending, e: StreamEvent): Pending {
       return { ...p, thinking: true };
     case "notice":
       return { ...p, notices: [...p.notices, e.message] };
+    case "sources":
+      return { ...p, sources: e.sources };
     case "tool_call":
       return {
         ...p,
@@ -180,6 +195,10 @@ export function Chat({
     () => groupBy(history.attachments, (a) => a.messageId),
     [history.attachments],
   );
+  const sourcesByMessage = useMemo(
+    () => groupBy(history.sources ?? [], (s) => s.messageId),
+    [history.sources],
+  );
   const toolCallsById = useMemo(
     () => new Map(history.toolCalls.map((t) => [`${t.messageId}:${t.providerCallId}`, t])),
     [history.toolCalls],
@@ -241,6 +260,7 @@ export function Chat({
       modelName: null,
       segments: [],
       notices: [],
+      sources: [],
       thinking: false,
       usage: null,
       done: null,
@@ -351,19 +371,27 @@ export function Chat({
               key={message.id}
               text={message.content}
               files={attachmentsByMessage.get(message.id) ?? []}
+              sources={sourcesByMessage.get(message.id) ?? []}
+              orgSlug={orgSlug}
             />
           ) : (
             <AssistantMessage
               key={message.id}
               message={message}
               orgSlug={orgSlug}
+              projectId={conversation.canPost ? conversation.projectId : null}
               toolCall={(callId) => toolCallsById.get(`${message.id}:${callId}`)}
             />
           ),
         )}
         {live && (
           <>
-            <UserBubble text={live.text} files={live.files} />
+            <UserBubble
+              text={live.text}
+              files={live.files}
+              orgSlug={orgSlug}
+              sources={live.sources.map((source) => ({ ...source, available: true }))}
+            />
             <AssistantFrame
               meta={
                 <>
@@ -508,9 +536,16 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
 function UserBubble({
   text,
   files,
+  sources,
+  orgSlug,
 }: {
   text: string;
   files: Pick<ChatAttachment, "fileName" | "sizeBytes">[];
+  sources: Pick<
+    ChatSource,
+    "n" | "documentId" | "documentTitle" | "versionNumber" | "heading" | "page" | "available"
+  >[];
+  orgSlug: string;
 }) {
   return (
     <div className="ml-auto grid max-w-[85%] justify-items-end gap-1">
@@ -519,6 +554,35 @@ function UserBubble({
         <p className="text-xs text-muted-foreground">
           {files.map((f) => `${f.fileName} (${sizeLabel(f.sizeBytes)})`).join(" · ")}
         </p>
+      )}
+      {sources.length > 0 && (
+        <details className="max-w-full text-xs text-muted-foreground">
+          <summary className="cursor-pointer text-right">
+            {sources.length} knowledge source{sources.length === 1 ? "" : "s"} given to the
+            assistant
+          </summary>
+          <ol className="mt-1 grid gap-0.5">
+            {sources.map((s) => (
+              <li key={s.n}>
+                [{s.n}]{" "}
+                {s.available && s.documentId ? (
+                  <Link
+                    className="text-primary hover:underline"
+                    href={`/w/${orgSlug}/knowledge/documents/${s.documentId}`}
+                  >
+                    {s.documentTitle}
+                  </Link>
+                ) : (
+                  <span className="line-through">{s.documentTitle ?? "Removed document"}</span>
+                )}
+                {s.versionNumber && ` v${s.versionNumber}`}
+                {s.heading && ` · ${s.heading}`}
+                {s.page && ` · page ${s.page}`}
+                {!s.available && " · no longer available"}
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
     </div>
   );
@@ -533,13 +597,52 @@ function AssistantFrame({ meta, children }: { meta: ReactNode; children: ReactNo
   );
 }
 
+/** Proposes a fact from a reply; it becomes project memory only after someone verifies it. */
+function RememberForm({ projectId, messageId }: { projectId: string; messageId: string }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="mt-2 text-xs text-primary hover:underline"
+        onClick={() => setOpen(true)}
+      >
+        Save a fact as project memory…
+      </button>
+    );
+  }
+  return (
+    <ActionForm
+      action={proposeMemory.bind(null, projectId)}
+      submitLabel="Propose"
+      size="sm"
+      className="mt-3 gap-2 border-t border-border pt-3"
+      resetOnSuccess
+    >
+      <input type="hidden" name="sourceMessageId" value={messageId} />
+      <Input
+        name="statement"
+        required
+        maxLength={1000}
+        placeholder="The fact to remember, in your words"
+        aria-label="Fact to remember"
+      />
+      <p className="text-xs text-muted-foreground">
+        A project manager verifies it before the assistant treats it as a fact.
+      </p>
+    </ActionForm>
+  );
+}
+
 function AssistantMessage({
   message,
   orgSlug,
+  projectId,
   toolCall,
 }: {
   message: ChatMessage;
   orgSlug: string;
+  projectId: string | null;
   toolCall: (callId: string) => ChatToolCall | undefined;
 }) {
   const meta = [
@@ -581,6 +684,9 @@ function AssistantMessage({
       )}
       {message.status === "completed" && message.parts.length === 0 && (
         <p className="text-sm text-muted-foreground">(No text in this reply.)</p>
+      )}
+      {projectId && message.status === "completed" && (
+        <RememberForm projectId={projectId} messageId={message.id} />
       )}
     </AssistantFrame>
   );
@@ -703,6 +809,18 @@ function ConversationBar({
             MCP tools in {conversation.environmentName}
           </label>
         )}
+        <label className="flex items-center gap-2 text-xs">
+          <Checkbox
+            checked={conversation.knowledgeEnabled}
+            disabled={disabled}
+            onChange={(event) =>
+              run(() =>
+                updateConversation(conversation.id, { knowledgeEnabled: event.target.checked }),
+              )
+            }
+          />
+          Project knowledge
+        </label>
         <label className="flex items-center gap-2 text-xs">
           <Checkbox
             checked={conversation.visibility === "project"}

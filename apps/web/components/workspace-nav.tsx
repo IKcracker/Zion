@@ -4,6 +4,7 @@ import { cn } from "@zion/ui/lib/utils";
 import {
   Activity,
   Building2,
+  BookOpen,
   FolderKanban,
   Gauge,
   LayoutDashboard,
@@ -21,6 +22,7 @@ const ITEMS = [
   { href: "/clients", label: "Clients", icon: Building2 },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/ai", label: "AI workspace", icon: Sparkles },
+  { href: "/knowledge", label: "Knowledge", icon: BookOpen },
   { href: "/mcp", label: "MCP", icon: Plug },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/usage", label: "Usage", icon: Gauge },
