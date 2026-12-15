@@ -91,3 +91,13 @@ Node 27 pre-releases give incoming request headers a null prototype. Next.js 16.
 calls `headers.hasOwnProperty(...)`, so every route returns 500 under `next dev` (production
 `next start` is unaffected). The repo pins Node 26 LTS in `.nvmrc`, and `engines` is
 `>=22.12.0 <27`, so pnpm warns on 27. CI stays on 22. Lift the cap when Next.js supports Node 27.
+
+## D-014 — Root turbo scripts pass `--ui=tui` · Accepted · 2026-12-15
+
+On Windows, turbo 2.11.14's npm launcher (`node_modules/turbo/bin/turbo`) takes over Ctrl+C when
+it runs under a package-manager script with an interactive stdin: raw-mode stdin plus an extra pipe
+(`__TURBO_WINDOWS_CTRL_C_FD`). In the developer's console that path made every `pnpm dev`,
+`pnpm lint` or `pnpm build` exit with `0xC0000409` before printing anything. Calling the turbo
+binary directly, running without a console, or passing `--ui=tui` skips that path. The launcher only
+checks the CLI flag, not `turbo.json`. Without a terminal (CI) turbo falls back to streamed output.
+Remove the flag once a turbo release fixes the launcher.

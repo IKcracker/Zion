@@ -9,10 +9,10 @@
     "node": ">=22.12.0 <27"
   },
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck",
+    "dev": "turbo run dev --ui=tui",
+    "build": "turbo run build --ui=tui",
+    "lint": "turbo run lint --ui=tui",
+    "typecheck": "turbo run typecheck --ui=tui",
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write .",

@@ -165,8 +165,8 @@ Fixes made while verifying:
   `127.0.0.1` callback URLs are allowed. Previously, auth e-mail links would have redirected to a
   different host than the session cookies.
 - Node 27 pre-release breaks `next dev` (D-013). Added `.nvmrc` (26) and an engines cap.
-- Turbo's interactive TUI crashed on start in the Windows terminal (exit `0xC0000409`) while
-  streamed output worked. `turbo.json` now sets `"ui": "stream"`.
+- `pnpm dev` (and any turbo script run through pnpm in a Windows console) crashed with
+  `0xC0000409` (D-014). Root scripts now pass `--ui=tui`.
 
 Health checks: api, mcp-gateway and worker all returned `/health/ready` 200, with database and Redis
 `ok`.
