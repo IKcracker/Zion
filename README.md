@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Zion
 
-## Getting Started
+Multi-tenant AI operations, MCP management and intelligent software support platform.
 
-First, run the development server:
+Zion centralises clients, projects, environments, MCP servers, AI providers, persistent project
+knowledge, support investigations, agents, workflows and approvals, with strict tenant isolation.
+See [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md).
+
+> **Status:** Phase 0 (foundation) done. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md)
+> and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md).
+
+## Repository
+
+| Path                     | What                                                      |
+| ------------------------ | --------------------------------------------------------- |
+| `apps/web`               | Next.js 16 frontend (App Router, Tailwind v4, shadcn/ui)  |
+| `apps/api`               | Fastify REST API (`/api/v1`)                              |
+| `apps/mcp-gateway`       | MCP gateway (protocol endpoints arrive in Phase 2)        |
+| `apps/worker`            | BullMQ background worker                                  |
+| `packages/config`        | Env validation (Zod), shared ESLint config                |
+| `packages/http`          | Shared Fastify foundation: request IDs, envelopes, health |
+| `packages/observability` | Structured logging with secret redaction                  |
+| `packages/database`      | Postgres pool, migration loader, PGlite test harness      |
+| `packages/queue`         | Redis/BullMQ connection and queue defaults                |
+| `packages/types`         | Shared types (API envelopes, queue names)                 |
+| `packages/ui`            | Design tokens and shared React components                 |
+| `supabase/`              | Supabase config and SQL migrations                        |
+| `docs/`                  | Specification, architecture, security, decisions, log     |
+
+## Prerequisites
+
+- Node.js ≥ 22.12 and pnpm 12 (`npm i -g pnpm`, or `npx pnpm@12.29.0 …`)
+- Docker, for the optional local Supabase stack and Redis
+
+## Local setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
+cp .env.example .env                 # local-only values; never commit .env
+docker compose up -d redis           # Redis for the worker
+pnpm db:start                        # local Supabase (Postgres, Auth, Storage) — needs Docker
+pnpm dev                             # web :3000, api :4000, mcp-gateway :4100, worker :4200
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Without Docker, everything still starts. API and gateway readiness show their database as
+`not_configured` when `DATABASE_URL` is empty. The worker reports `degraded` until Redis is reachable.
+For server-side settings in the web app, put them in `apps/web/.env.local`. Next.js reads env files
+from the app directory.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Health endpoints: `GET /health` (liveness) and `GET /health/ready` (dependency readiness) on every
+backend service; `GET /health` on the web app. The home page shows live service status.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Quality checks
 
-## Learn More
+```bash
+pnpm check        # format:check → lint → typecheck → test → build
+pnpm test         # Vitest (unit + migration tests; migrations run on in-process PGlite)
+pnpm db:check     # apply every migration to a fresh PGlite database
+```
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+CI (`.github/workflows/ci.yml`) runs the same checks on every pull request.

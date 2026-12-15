@@ -1,0 +1,90 @@
+# Development plan
+
+114 issues in 8 phases (blueprint Part 17). Status: ✅ done · 🟡 partial · ⬜ not started.
+Each phase gets a branch `feat/ZION-<first issue>-<slug>`, a PR into `main`, and an entry in
+[IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md). The next phase starts only after acceptance and
+review. The timeline is illustrative, not a commitment.
+
+## Phase 0 — Foundation (weeks 1–2) · branch `feat/ZION-001-foundation`
+
+| Issue    | Task                            | Status | Notes                                                                                                 |
+| -------- | ------------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
+| ZION-001 | Turborepo + pnpm workspace      | ✅     | pnpm 12, turbo 2                                                                                      |
+| ZION-002 | TypeScript, linting, formatting | ✅     | strict + `noUncheckedIndexedAccess`; ESLint flat; Prettier                                            |
+| ZION-003 | Next.js application             | ✅     | moved to `apps/web`; status page; `/health`                                                           |
+| ZION-004 | Fastify API                     | ✅     | envelopes, request IDs, health/readiness, `/api/v1`                                                   |
+| ZION-005 | Local Supabase                  | 🟡     | `supabase/config.jsonc` committed; `pnpm db:start` needs Docker (not on the dev machine yet)          |
+| ZION-006 | Redis + background workers      | ✅     | BullMQ worker, dispatch registry, `docker-compose.yml`. Live Redis round trip not yet run (no Docker) |
+| ZION-007 | Migration workflow              | ✅     | `supabase/migrations` + PGlite harness (`pnpm db:check`)                                              |
+| ZION-008 | Shared UI library               | ✅     | `@zion/ui` tokens, Button, Card, StatusBadge, shadcn config                                           |
+| ZION-009 | CI validation                   | ✅     | `.github/workflows/ci.yml`                                                                            |
+| ZION-010 | Architecture docs + CLAUDE.md   | ✅     | `docs/*`, `CLAUDE.md`, `README.md`, `.env.example`                                                    |
+
+**Acceptance:** all services start locally ✅ · migrations execute ✅ (PGlite; Supabase local
+pending Docker) · health endpoints respond ✅ · test infrastructure works ✅ · no committed
+credentials ✅
+
+## Phase 1 — Multi-tenant SaaS foundation (weeks 3–5) · `feat/ZION-011-multitenant-foundation`
+
+| Issue    | Task                          | Status |
+| -------- | ----------------------------- | ------ |
+| ZION-011 | Authentication                | ⬜     |
+| ZION-012 | Registration and verification | ⬜     |
+| ZION-013 | Organisation creation         | ⬜     |
+| ZION-014 | Organisation switching        | ⬜     |
+| ZION-015 | Team invitations              | ⬜     |
+| ZION-016 | Roles and permissions         | ⬜     |
+| ZION-017 | Tenant isolation and RLS      | ⬜     |
+| ZION-018 | Application shell             | ⬜     |
+| ZION-019 | Organisation dashboard        | ⬜     |
+| ZION-020 | Client CRUD                   | ⬜     |
+| ZION-021 | Project CRUD                  | ⬜     |
+| ZION-022 | Environment management        | ⬜     |
+| ZION-023 | Project member assignment     | ⬜     |
+| ZION-024 | Audit logging foundation      | ⬜     |
+| ZION-025 | Organisation/account settings | ⬜     |
+
+**Acceptance:** two organisations manage clients, projects and members with no cross-tenant
+access; direct API calls cannot bypass restrictions.
+
+## Phase 2 — MCP infrastructure (weeks 6–9) · `feat/ZION-026-mcp-gateway`
+
+ZION-026 encrypted credential management · 027 remote MCP client · 028 connection registration ·
+029 connection testing · 030 capability discovery · 031 tool discovery and namespacing · 032 tool
+registry · 033 tool-level permissions · 034 execution policy engine · 035 execution logs · 036
+public MCP gateway · 037 external MCP authentication · 038 approval engine foundation · 039 health
+monitoring · 040 compatibility and security testing — all ⬜
+
+**Acceptance:** register a remote MCP server, discover tools, approve selected tools, execute an
+authorised read, connect a compatible external client; blocked operations fail safely.
+
+## Phase 3 — AI Workspace (weeks 10–12) · `feat/ZION-041-ai-workspace`
+
+ZION-041 provider abstraction · 042 OpenAI adapter · 043 Anthropic adapter · 044 provider
+credentials · 045 model catalogue · 046 conversation DB · 047 chat UI · 048 streaming · 049 tools via
+gateway · 050 tool timeline · 051 model switching · 052 history · 053 context engine · 054 usage
+tracking · 055 budget enforcement — all ⬜
+
+## Phase 4 — Knowledge engine, core MVP complete (weeks 13–15) · `feat/ZION-056-knowledge-engine`
+
+ZION-056 collections · 057 upload · 058 async extraction · 059 chunking · 060 embeddings · 061 vector
+retrieval · 062 tenant-filtered search · 063 citations · 064 versioning · 065 reindex/deletion · 066
+project memory · 067 ADRs · 068 retrieval testing — all ⬜
+
+## Phase 5 — Support and debugging (weeks 16–20)
+
+ZION-069 … ZION-084: tickets, Zoho Desk, webhooks, matching, classification, investigation engine,
+evidence, Debugging Centre, proposed fixes, response drafts, approval UI, sync, resolution articles,
+GitHub, draft PRs, support workflow testing — all ⬜
+
+## Phase 6 — Agents and workflows (weeks 21–26)
+
+ZION-085 … ZION-099: templates, builder, versioning, runtime, limits, scheduled/event triggers,
+workflow definitions, visual editor, branching, execution engine, approval pause/resume,
+retry/recovery, notifications, monitoring — all ⬜
+
+## Phase 7 — Commercial launch (weeks 27–30)
+
+ZION-100 … ZION-114: plans, billing provider, entitlements, usage dashboard, reporting, scheduled
+reports, marketing site, docs, onboarding guides, privacy/terms, data export/deletion, penetration
+testing, load/recovery testing, private beta, production launch — all ⬜
