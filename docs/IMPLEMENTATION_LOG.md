@@ -167,6 +167,8 @@ Fixes made while verifying:
 - Node 27 pre-release breaks `next dev` (D-013). Added `.nvmrc` (26) and an engines cap.
 - `pnpm dev` (and any turbo script run through pnpm in a Windows console) crashed with
   `0xC0000409` (D-014). Root scripts now pass `--ui=tui`.
+- `.nvmrc` changed from `26` to `26.13.1`: nvm's proxy resolved `26` to the Node 27 pre-release in the
+  repo root, and pnpm passed that Node on to `next dev` (D-013).
 
 Health checks: api, mcp-gateway and worker all returned `/health/ready` 200, with database and Redis
 `ok`.

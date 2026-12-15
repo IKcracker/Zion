@@ -90,7 +90,9 @@ shares, and only the token hash is stored. Email delivery joins the notification
 Node 27 pre-releases give incoming request headers a null prototype. Next.js 16.5.1's dev runtime
 calls `headers.hasOwnProperty(...)`, so every route returns 500 under `next dev` (production
 `next start` is unaffected). The repo pins Node 26 LTS in `.nvmrc`, and `engines` is
-`>=22.12.0 <27`, so pnpm warns on 27. CI stays on 22. Lift the cap when Next.js supports Node 27.
+`>=22.12.0 <27`, so pnpm warns on 27. CI stays on 22. Lift the cap when Next.js supports Node 27. `.nvmrc` holds an exact version (`26.13.1`): NVM for Windows
+2.0.1 resolves a major-only `.nvmrc` (`26`) and any `engines` range to the newest installed Node,
+including the 27 pre-release. An exact `.nvmrc` takes priority over `engines`.
 
 ## D-014 — Root turbo scripts pass `--ui=tui` · Accepted · 2026-12-15
 
