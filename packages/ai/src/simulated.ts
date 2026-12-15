@@ -22,6 +22,22 @@ import type {
  *   /fail                fail like an unavailable provider
  * Anything else gets a fixed reply that states how much context it received.
  */
+/**
+ * Separates retrieved knowledge from the user's own words and cites the first source, so local
+ * runs show a grounded, cited reply without calling a model.
+ */
+function splitKnowledge(text: string): { question: string; citation: string | null } {
+  const block = /^<knowledge_sources[^>]*>([\s\S]*?)<\/knowledge_sources>\s*/.exec(text);
+  if (!block) return { question: text, citation: null };
+  const first = /^\[(\d+)\] (.+)\n(.+)$/m.exec(block[1]!);
+  return {
+    question: text.slice(block[0].length).trim(),
+    citation: first
+      ? `From the project knowledge [${first[1]}] (${first[2]}): "${first[3]!.slice(0, 200)}"`
+      : null,
+  };
+}
+
 export class SimulatedProvider implements AIProvider {
   readonly id = "simulated" as const;
 
@@ -62,7 +78,9 @@ export class SimulatedProvider implements AIProvider {
   async *stream(request: AIRequest): AsyncIterable<AIStreamEvent> {
     const messages = request.messages;
     const lastUserIndex = messages.findLastIndex((m) => m.role === "user");
-    const userText = lastUserIndex >= 0 ? textOf(messages[lastUserIndex]!).trim() : "";
+    const { question: userText, citation } = splitKnowledge(
+      lastUserIndex >= 0 ? textOf(messages[lastUserIndex]!).trim() : "",
+    );
     const turn = messages.slice(lastUserIndex + 1).flatMap((m) => m.parts);
     const results = turn.filter(
       (p): p is Extract<Part, { type: "tool_result" }> => p.type === "tool_result",
@@ -83,6 +101,7 @@ export class SimulatedProvider implements AIProvider {
             `${r.name} ${r.isError ? "did not run" : "returned"}: ${r.content.replace(/\s+/g, " ").slice(0, 300)}`,
         )
         .join("\n\n");
+      if (citation) reply += `\n\n${citation}`;
     } else if (toolMatch) {
       const name = toolMatch[1]!;
       let args: unknown;
@@ -109,7 +128,8 @@ export class SimulatedProvider implements AIProvider {
         `Simulated reply (no AI provider was called). I received ${earlier} earlier message` +
         `${earlier === 1 ? "" : "s"} and ${request.tools.length} tool` +
         `${request.tools.length === 1 ? "" : "s"}. You said: "${userText.slice(0, 200)}"` +
-        (slow ? " — streaming slowly so you can try Stop." : "");
+        (slow ? " — streaming slowly so you can try Stop." : "") +
+        (citation ? `\n\n${citation}` : "");
       if (slow) reply += " " + "…".repeat(40);
     }
 
