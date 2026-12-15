@@ -84,3 +84,10 @@ later phases.
 
 No email provider is configured yet. Creating an invitation returns a one-time link that the inviter
 shares, and only the token hash is stored. Email delivery joins the notifications work (ZION-108).
+
+## D-013 — Node 26 LTS for development; Node 27 pre-releases unsupported · Accepted · 2026-12-15
+
+Node 27 pre-releases give incoming request headers a null prototype. Next.js 16.5.1's dev runtime
+calls `headers.hasOwnProperty(...)`, so every route returns 500 under `next dev` (production
+`next start` is unaffected). The repo pins Node 26 LTS in `.nvmrc`, and `engines` is
+`>=22.12.0 <27`, so pnpm warns on 27. CI stays on 22. Lift the cap when Next.js supports Node 27.

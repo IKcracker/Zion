@@ -26,8 +26,10 @@ Do not silently change approved requirements; record proposed decisions in `DECI
 ## Commands
 
 - Use `pnpm` (12.29.0), never `npm install`: npm cannot read pnpm's `node_modules` or `workspace:*`.
-  On this machine pnpm is installed with `npm i -g pnpm@12.29.0` (Node 27 ships no Corepack, so the
-  nvm proxy's `corepack enable` hint does not work). Docker is not installed: no `pnpm db:start`.
+  Node 26 LTS (`.nvmrc`). Node 27 pre-releases break `next dev` (null-prototype request headers).
+  On this machine pnpm is installed per Node version with `npm i -g pnpm@12.29.0` (no Corepack in
+  Node ≥ 25). Docker Desktop is installed: `pnpm db:start` + `docker compose up -d redis` work;
+  `.env` and `apps/web/.env.local` hold the local Supabase values (git-ignored).
 - `pnpm check` = format, lint, typecheck, test, build. Run the narrowest relevant subset while working.
 - `pnpm test` (Vitest, root config) · `pnpm typecheck` · `pnpm lint` · `pnpm build` (turbo).
 - `pnpm db:new <name>` new migration · `pnpm db:check` apply all migrations to PGlite.

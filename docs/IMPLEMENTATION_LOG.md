@@ -152,3 +152,38 @@ Bugs found and fixed through the tests:
 
 Phase 2 — `feat/ZION-026-mcp-gateway`: credential vault references, MCP connection registry, tool
 discovery, the policy engine and approvals.
+
+## Phase 1 — verification on local Supabase · 2026-12-15
+
+Docker Desktop was installed (WSL 2). `pnpm db:start` applied both migrations to Supabase's Postgres 17
+without errors. `docker compose up -d redis` started Redis. `.env` and `apps/web/.env.local` were
+generated from `supabase status` and are git-ignored.
+
+Fixes made while verifying:
+
+- `supabase/config.jsonc`: `site_url` is now `http://localhost:3000`, and both `localhost` and
+  `127.0.0.1` callback URLs are allowed. Previously, auth e-mail links would have redirected to a
+  different host than the session cookies.
+- Node 27 pre-release breaks `next dev` (D-013). Added `.nvmrc` (26) and an engines cap.
+
+Health checks: api, mcp-gateway and worker all returned `/health/ready` 200, with database and Redis
+`ok`.
+
+End-to-end smoke test (throwaway users, real Supabase Auth): 15/15 passed.
+
+| Check                                                                             | Result |
+| --------------------------------------------------------------------------------- | ------ |
+| Sign-up returns a session; API verifies the ES256 token via JWKS                  | Pass   |
+| Profile trigger; create organisations, client, project; 4 default envs            | Pass   |
+| Other tenant: API read → 404, API write → 404                                     | Pass   |
+| Supabase REST (PostgREST) bypass: anon read 401; other tenant read `[]`           | Pass   |
+| Supabase REST bypass: cross-tenant insert 403; audit-log update changes 0 rows    | Pass   |
+| Web as signed-in user: workspace list, workspace dashboard, other org → Not found | Pass   |
+| Web signed out: `/workspaces` → 307 `/login` (proxy)                              | Pass   |
+
+Remaining gaps:
+
+- Not yet clicked through in a browser: the sign-up, sign-in and reset forms (Server Actions) and the
+  Mailpit e-mail links.
+- A not-found inside a streamed page returns HTTP 200 with the not-found UI. This is normal for
+  streamed responses.

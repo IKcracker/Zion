@@ -6,7 +6,7 @@
   "description": "Zion — multi-tenant AI operations, MCP management and intelligent software support platform",
   "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.12.0 <27"
   },
   "scripts": {
     "dev": "turbo run dev",
