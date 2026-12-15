@@ -52,14 +52,30 @@ flows await a Docker/Supabase environment (see IMPLEMENTATION_LOG).
 
 ## Phase 2 — MCP infrastructure (weeks 6–9) · `feat/ZION-026-mcp-gateway`
 
-ZION-026 encrypted credential management · 027 remote MCP client · 028 connection registration ·
-029 connection testing · 030 capability discovery · 031 tool discovery and namespacing · 032 tool
-registry · 033 tool-level permissions · 034 execution policy engine · 035 execution logs · 036
-public MCP gateway · 037 external MCP authentication · 038 approval engine foundation · 039 health
-monitoring · 040 compatibility and security testing — all ⬜
+| Issue    | Title                              | Status |
+| -------- | ---------------------------------- | ------ |
+| ZION-026 | Encrypted credential management    | ✅     |
+| ZION-027 | Remote MCP client                  | ✅     |
+| ZION-028 | Connection registration            | ✅     |
+| ZION-029 | Connection testing                 | ✅     |
+| ZION-030 | Capability discovery               | ✅     |
+| ZION-031 | Tool discovery and namespacing     | ✅     |
+| ZION-032 | Tool registry                      | ✅     |
+| ZION-033 | Tool-level permissions             | ✅     |
+| ZION-034 | Execution policy engine            | ✅     |
+| ZION-035 | Execution logs                     | ✅     |
+| ZION-036 | Public MCP gateway                 | ✅     |
+| ZION-037 | External MCP authentication        | ✅     |
+| ZION-038 | Approval engine foundation         | ✅     |
+| ZION-039 | Health monitoring                  | ✅     |
+| ZION-040 | Compatibility and security testing | ✅     |
 
 **Acceptance:** register a remote MCP server, discover tools, approve selected tools, execute an
 authorised read, connect a compatible external client; blocked operations fail safely.
+
+Status: implemented and verified on PGlite and on local Supabase (end-to-end, 23/23), including an
+MCP SDK client through the gateway. Not yet tried from Claude Code itself or against a third-party
+remote MCP server (see IMPLEMENTATION_LOG).
 
 ## Phase 3 — AI Workspace (weeks 10–12) · `feat/ZION-041-ai-workspace`
 

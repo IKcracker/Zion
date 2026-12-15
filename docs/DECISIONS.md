@@ -103,3 +103,81 @@ it runs under a package-manager script with an interactive stdin: raw-mode stdin
 binary directly, running without a console, or passing `--ui=tui` skips that path. The launcher only
 checks the CLI flag, not `turbo.json`. Without a terminal (CI) turbo falls back to streamed output.
 Remove the flag once a turbo release fixes the launcher.
+
+## D-015 — MCP SDK v2, stateless Streamable HTTP, one server per request · Accepted · 2026-12-15
+
+Zion uses the official TypeScript SDK v2 (`@modelcontextprotocol/client` and `/server` 2.5.0) for
+both directions. Upstream connections use Streamable HTTP only. The public gateway is stateless
+(`createMcpHandler(..., {legacy: "stateless"})`). Every request authenticates, then builds a fresh
+`McpServer` holding only the tools that token may see now, so revocation, tool review and policy
+changes apply to the next request without session state. Not supported: the legacy HTTP+SSE
+transport, stdio servers (never run on the application host) and server-initiated requests
+(sampling, elicitation). The SDK negotiated protocol `2025-11-25` in tests.
+
+## D-016 — Credential vault: AES-256-GCM in a private table · Accepted · 2026-12-15
+
+Secrets are encrypted in the API/worker with AES-256-GCM. The additional authenticated data
+`zion:credential:<orgId>:<credentialId>` binds each ciphertext to its row, so a ciphertext copied to
+another organisation or credential fails to decrypt. Envelopes (`zv1.<keyId>.<iv>.<tag>.<ct>`) live
+in `private.credential_secrets`, which has no grants for `anon`/`authenticated`. Writes go through
+`private.store_credential_secret` and reads through `private.connection_secret`; both re-check the
+caller's role. Keys come from `ZION_VAULT_KEYS` (first key encrypts, all decrypt). Rotate by
+prepending a key and re-saving credentials. A managed KMS (Supabase Vault or a cloud KMS) can
+replace the env keys before production without schema changes. Credentials are write-only in the
+API: nothing returns them, and they never reach the browser.
+
+## D-017 — Egress guard for every upstream MCP request · Accepted · 2026-12-15
+
+All MCP traffic uses `createGuardedFetch` (`@zion/security`). It allows HTTPS only, and its DNS
+lookup hook refuses private, loopback, link-local, CGNAT, multicast, reserved, IPv4-mapped and NAT64
+addresses at connect time, which also stops DNS rebinding. Redirects are refused, not followed, and
+response bodies are capped (`MCP_MAX_RESPONSE_BYTES`). Local development may allow exact `host:port`
+pairs over HTTP (`MCP_ALLOWED_PRIVATE_HOSTS`); the allow-list is refused when `NODE_ENV=production`.
+
+## D-018 — External MCP clients use signed project tokens · Accepted · 2026-12-15
+
+External clients (Claude Code, Cursor, the MCP Inspector) authenticate with
+`Authorization: Bearer zmcp_<JWT>`. The token is HS256-signed with `ZION_MCP_TOKEN_SECRET`
+(issuer `zion`, audience `zion-mcp`, at most 90 days) and bound to user, organisation, project,
+environment and scopes (`tools:read`, `actions:propose`). Its `jti` is the
+`external_client_registrations` row, which the gateway re-checks on every request, together with
+the user's membership, role and environment access, so revocation takes effect immediately. The
+token is shown once and never stored. OAuth 2.1 for remote connectors (claude.ai custom connectors
+need it) is deferred. It slots in as a second verifier on the same gateway.
+
+## D-019 — Approvals in Phase 2: fixed approver roles, four-eyes in production · Accepted · 2026-12-15
+
+The blueprint's configurable `approval_policies` and multi-step `approval_decisions` belong with
+agents and workflows (Phase 6). Phase 2 ships the foundation: owners, admins and managers approve.
+In production the requester can never approve their own request. Elsewhere an approver may approve
+their own manual request. AI self-approval is impossible because approvals need a signed-in human
+(Phase 3 must keep it that way). A request is bound to the tool version, schema hash, canonical
+arguments hash, environment and policy version. It is consumed atomically and expires after 24 h.
+At approval time the tool, arguments, membership, token registration and current policy are
+checked again.
+
+## D-020 — Destructive tools blocked by default · Accepted · 2026-12-15
+
+Tools classified `delete` are denied (`DELETE_BLOCKED`) in every environment. Someone who may configure the
+project's MCP (owner/admin, or a manager/developer assigned to the project) can opt a
+non-production tool into approval-gated execution with policy mode `approval`. Production deletes
+stay denied. Critical-risk tools are always denied. Classification takes the stricter of the
+tool-name verb and the server's annotations (annotations can only tighten). Unknown verbs count as
+writes. Changed tool definitions are disabled and need review again.
+
+## D-021 — Phase 2 schema trimmed to what is enforced · Accepted · 2026-12-15
+
+From the blueprint's Phase 2 inventory, Zion creates `credential_references`, `mcp_connections`,
+`mcp_tools` (with per-tool policy columns instead of a separate `mcp_tool_policies`),
+`mcp_tool_versions`, `mcp_executions`, `mcp_health_checks`, `external_client_registrations` and
+`approval_requests`. Capabilities live as JSON on the connection. Deferred until a feature uses
+them: `oauth_connections` and `integration_templates`/`integration_connections` (no OAuth upstreams
+or templates yet), `mcp_capabilities`, `mcp_connection_grants` (access follows project/environment
+membership), `approval_policies` and `approval_decisions` (D-019).
+
+## D-022 — Per-connection rate limit counted in Postgres · Accepted · 2026-12-15
+
+Each connection has `rate_limit_per_minute` (default 60). The execution service counts that
+connection's executions in the last minute (`private.connection_recent_calls`) before calling
+upstream. This needs no Redis on the request path and covers the API and gateway alike. It is
+approximate under heavy concurrency. Move it to Redis if traffic warrants.

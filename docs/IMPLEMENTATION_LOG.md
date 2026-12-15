@@ -1,7 +1,7 @@
 # Implementation log
 
 One entry per phase or slice: what was built, files, database changes, security notes, commands
-run with their actual results, limitations, and the next task. Newest first.
+run with their actual results, limitations, and the next task. In phase order.
 
 ---
 
@@ -191,3 +191,139 @@ Remaining gaps:
   Mailpit e-mail links.
 - A not-found inside a streamed page returns HTTP 200 with the not-found UI. This is normal for
   streamed responses.
+
+## Phase 2 — MCP infrastructure · ZION-026 to ZION-040 · 2026-12-15
+
+Branch `feat/ZION-026-mcp-gateway`. Zion can now register remote MCP servers per project
+environment, keep their credentials encrypted server-side, discover and review tools, run them
+through one policy engine, hold writes for human approval, and expose approved tools to external
+MCP clients through its own gateway.
+
+### What was built
+
+- **`@zion/security` (ZION-026, 034):**
+  - credential vault (AES-256-GCM, org- and credential-bound, key rotation)
+  - egress guard (HTTPS only, DNS-time private-address refusal, no redirects, bounded bodies)
+  - canonical JSON and argument hashing; secret redaction
+  - pure policy engine (`evaluateToolPolicy`, `canApprove`)
+- **`@zion/auth`:** `tools.read`/`tools.write` permissions; signed `zmcp_` tokens for external
+  clients (ZION-037).
+- **`@zion/mcp` (ZION-027, 029–031, 033, 035, 038):**
+  - remote client over the official SDK v2 (probe, discover, call)
+  - tool classification by verb and annotations; collision-safe namespacing (`<ns>__<tool>`)
+  - JSON Schema argument validation
+  - the execution service: validate → policy → rate limit → deny / approval / execute → redact → log
+  - approval decisions with full re-checks and atomic consumption
+  - health recording
+  - a deterministic synthetic MCP server for tests and local use
+- **API (ZION-028–035, 038):** 22 endpoints under `/api/v1` for connections, credentials, testing,
+  discovery, activation, tools, policies, execution, history, approvals and tokens (API_SPEC.md).
+- **MCP gateway (ZION-036, 037):** stateless Streamable HTTP at `/projects/:projectId/mcp`. Each
+  request checks the bearer token, registration, role and environment access, then serves only the
+  approved tools plus `zion__get_action_status`.
+- **Worker (ZION-039):** `mcp.health_sweep`, repeated every `MCP_HEALTH_INTERVAL_SECONDS`, probes
+  active connections and records health.
+- **Web (ZION-028, 032, 035, 038):**
+  - **MCP:** connection list and registration
+  - **Connection detail:** test, discover, activate/disable, tool review and policy, try a tool,
+    execution history, health, configuration and credential replacement
+  - **Approvals:** pending and recent, approve or reject with a reason
+  - **MCP → External access:** issue a token, shown once with the Claude Code command; revoke
+- **Local tooling:** `pnpm mcp:synthetic` runs the synthetic server on `127.0.0.1:4300`.
+- **Phase 1 fix:** the Team page's invite form passed a function from a server component to a client
+  component and errored at runtime. `ActionForm` now takes a serializable `valueLabel`.
+
+Files: `packages/security/*` and `packages/mcp/*` (new), `packages/auth/src/{permissions,mcp-tokens}.ts`,
+`packages/{types,validators}/src/index.ts`, `apps/api/src/{env,app}.ts`,
+`apps/api/src/lib/{context,cursor}.ts`, `apps/api/src/routes/mcp.ts`, `apps/mcp-gateway/src/*`,
+`apps/worker/src/{index,processors,mcp-health}.ts`, `apps/web/app/mcp-actions.ts`,
+`apps/web/app/w/[orgSlug]/{mcp,approvals}/**`, `apps/web/components/{mcp-forms,action-form,workspace-nav}.tsx`,
+`apps/web/lib/{api,format,mcp,types}.ts`, `.env.example`, docs.
+
+### Database changes
+
+Migration `20261215120000_mcp_infrastructure.sql`:
+
+- **Tables:** 8 new tables plus `private.credential_secrets`.
+- **Constraints:** composite foreign keys to the org/project/environment scope.
+- **Triggers:**
+  - immutability (connection scope, tool identity)
+  - forward-only execution status
+  - approval transitions, four-eyes and expiry
+  - revoke-only token registrations
+- **Security:** RLS on every table, and `security definer` helpers in `private`. Details are in
+  DATABASE_SCHEMA.md; the trimmed inventory is decision D-021.
+
+### Security considerations
+
+The full control list is in SECURITY.md, "Added in Phase 2"; the decisions are D-015 to D-022.
+
+- **Credentials:** never returned and never sent to the browser. Decryption happens only inside the
+  API/worker process, for the call being made.
+- **Untrusted input:** tool descriptions and results count as untrusted data. Results are redacted,
+  size-bounded and labelled as untrusted.
+- **Approvals:** no request executes before approval, and approval needs a signed-in human approver.
+  Replays fail.
+
+### Commands and actual results
+
+| Command                                  | Result                                                                                                                  |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `pnpm vitest run`                        | 9 files, 27 tests passed                                                                                                |
+| `pnpm vitest run packages/mcp`           | 4/4: synthetic round trip; wrong credential; egress blocks; redirect refused; classification/namespacing; policy matrix |
+| `pnpm db:check`                          | 3/3 (all migrations apply on PGlite)                                                                                    |
+| `apps/mcp-gateway/src/phase2.test.ts`    | 4/4 acceptance tests on PGlite + synthetic server (details below)                                                       |
+| `CI=true turbo run lint typecheck`       | 30/30 tasks passed                                                                                                      |
+| `supabase migration up` (local stack)    | Migration applied                                                                                                       |
+| End-to-end script against local Supabase | 23/23 passed (real Auth tokens, API, gateway, PostgREST, web pages)                                                     |
+
+Acceptance criteria (Prompt 3) and where they were shown:
+
+| Criterion                                       | Evidence                                                                                           |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Register and test a connection                  | phase2 test + e2e: healthy, protocol `2025-11-25`                                                  |
+| Discover and display tools                      | 4 synthetic tools discovered; connection page renders them                                         |
+| Expose approved tools only                      | External SDK client lists only approved, enabled tools; unlisted tool refused                      |
+| Authorised reads succeed                        | Developer read via API and via gateway                                                             |
+| Unauthorised calls fail                         | Unreviewed tool → `TOOL_NOT_REVIEWED`; bad arguments → `INVALID_ARGUMENTS`; developer approval 403 |
+| Approval-required writes do not run prematurely | Write → 202, synthetic server call count unchanged until approval                                  |
+| Cross-project/tenant calls fail                 | Other tenant's connection, tool, execution, approval → 404                                         |
+| Revocation prevents execution                   | Revoked token → 401; approving its pending request → `cancelled`                                   |
+| Credentials stay server-side                    | Not echoed; ciphertext lacks plaintext; `credential_secrets` denied to users and via PostgREST     |
+| Malicious redirects / protected destinations    | `169.254.169.254`, loopback, `[::1]`, intranet names refused; 302 to metadata IP refused           |
+| A supported external MCP client connects        | Official MCP SDK client (Streamable HTTP) through the gateway                                      |
+
+Compatibility: MCP TypeScript SDK 2.5.0 (client and server). Protocol `2025-11-25` was negotiated.
+Transport is Streamable HTTP, stateless. Claude Code can connect with
+`claude mcp add --transport http … --header "Authorization: Bearer …"`; the command is generated in
+the UI but was not run in this session. Legacy HTTP+SSE, stdio and OAuth-only clients
+(claude.ai connectors) are not supported yet.
+
+Bugs found and fixed while testing:
+
+- Postgres could not infer one parameter's type when it was used both as an enum and in a
+  comparison. The insert now casts explicitly.
+- A synthetic delete tool was allowed with approval in non-production. Deletes are now blocked by
+  default (D-020).
+- The Phase 1 Team page invitation bug above.
+
+### Known limitations
+
+- **Approval re-checks:** at approval time, the requester's environment assignment is not checked
+  again; role, membership, token registration, tool version, arguments and policy are.
+- **Tool configuration rights:** project-assigned managers and developers can review tools and relax
+  non-production policy without a second person. Production stays gated by the admin-only
+  `production_writes_enabled` flag plus approval.
+- **External client auth:** no OAuth for remote MCP clients or upstream servers. Tokens are static
+  bearer tokens (D-018).
+- **Rate limiting:** approximate, counted in Postgres per connection (D-022).
+- **Output schemas:** not validated; results are redacted and bounded instead.
+- **Untested clients and servers:** not tried from Claude Code or the MCP Inspector, and not against
+  a third-party remote MCP server.
+- **Vault keys:** come from env; a managed KMS is recommended before production.
+- **CI:** the branch has not been through CI.
+
+### Next task
+
+Phase 3 — `feat/ZION-041-ai-workspace`: provider abstraction, the OpenAI and Anthropic adapters,
+project-scoped conversations, streaming chat, and tool calls through this policy engine.

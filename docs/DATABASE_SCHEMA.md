@@ -36,6 +36,7 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
 | ---------------- | ------------------------ | -------------------------------------------------------------------------------------------- |
 | `20261215000000` | `foundation`             | `private` schema (no API exposure); `private.set_updated_at()`, `private.prevent_mutation()` |
 | `20261215000100` | `multitenant_foundation` | Phase 1 tenancy: see below                                                                   |
+| `20261215120000` | `mcp_infrastructure`     | Phase 2 MCP, credentials, approvals: see below                                               |
 
 ### `multitenant_foundation` (Phase 1)
 
@@ -65,6 +66,37 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
 - **Deferred from the blueprint inventory:** `roles`/`permissions`/`role_permissions` (system roles are
   an enum + code matrix; see D-009), `client_contacts`, `project_settings` (fields live on `projects`).
 
+### `mcp_infrastructure` (Phase 2)
+
+- **Enums:** `mcp_auth_type` (`none|bearer|api_key`), `mcp_connection_status`
+  (`draft|active|disabled`), `mcp_health_status` (`unknown|healthy|degraded|down`),
+  `mcp_operation_type` (`read|write|delete|execute`), `mcp_risk_level` (`low…critical`),
+  `mcp_review_status` (`pending_review|approved|rejected|changed`), `mcp_policy_mode`
+  (`default|allow|approval|deny`), `mcp_execution_status`
+  (`denied|awaiting_approval|running|succeeded|failed|cancelled`), `mcp_channel` (`rest|gateway`),
+  `approval_status` (`pending|approved|rejected|expired|executed|failed|cancelled`).
+- **Tables:** `credential_references` (metadata only: kind, hint, key ID, rotation time),
+  `private.credential_secrets` (AES-GCM envelope; no client grants), `mcp_connections` (scope
+  org/project/environment, URL, namespace, status, health, server info, capabilities, timeout, rate
+  limit), `mcp_tools` (namespaced name, schema, schema hash, classification, review status, per-tool
+  policy columns; `enabled` only when approved), `mcp_tool_versions` (append-only definition
+  history), `mcp_executions` (channel `rest|gateway`, arguments hash, redacted arguments/result, policy
+  decision and version, status, timing), `approval_requests`
+  (bound to tool version, schema hash, arguments hash, environment, policy version; expiry),
+  `mcp_health_checks` (source `manual|monitor`), `external_client_registrations` (token `jti`, scopes, expiry, revocation).
+- **Integrity:** every table references its scope through composite keys, so a connection, tool,
+  execution or approval cannot point at another organisation's project or environment.
+  `project_environments` gained a unique `(organisation_id, project_id, id)` for this.
+- **Triggers:** connection scope and namespace immutable; tool identity immutable, `reviewed_by` set
+  on review; executions may only change outcome columns and move forward; approvals enforce
+  transitions, approver role, production four-eyes and expiry; registrations may only be revoked
+  (never un-revoked) or touch `last_used_at`; audit rows for configuration changes.
+- **Helpers (`private`, `security definer`):** `can_configure_mcp`, `can_approve`,
+  `store_credential_secret`, `connection_secret`, `connection_recent_calls`, `registration_active`,
+  `assert_only_changed`.
+- **RLS:** on every table; reads follow project + environment visibility; writes need configure or
+  approver rights.
+
 ## Planned inventory
 
 Tables are created only when their phase starts (blueprint §50). In phase order:
@@ -73,7 +105,7 @@ Tables are created only when their phase starts (blueprint §50). In phase order
   `roles`, `permissions`, `role_permissions`, `client_members`, `project_members`,
   `environment_members`, `clients`, `client_contacts`, `projects`, `project_environments`,
   `project_settings`, `audit_logs`
-- **Phase 2:** `credential_references`, `oauth_connections`, `integration_templates`,
+- **Phase 2 (created as above; the rest deferred per D-021):** `credential_references`, `oauth_connections`, `integration_templates`,
   `integration_connections`, `mcp_connections`, `mcp_capabilities`, `mcp_tools`,
   `mcp_tool_versions`, `mcp_tool_policies`, `mcp_connection_grants`, `mcp_executions`,
   `mcp_health_checks`, `external_client_registrations`, `approval_policies`,

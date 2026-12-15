@@ -18,12 +18,12 @@ the same identity → membership → project → environment → action authoris
 
 ## Services
 
-| Service            | Port | Status (Phase 0)                                                                   |
-| ------------------ | ---- | ---------------------------------------------------------------------------------- |
-| `apps/web`         | 3000 | Next.js 16, Cache Components. Home page shows live service status; `/health`.      |
-| `apps/api`         | 4000 | Fastify; `/health`, `/health/ready` (Postgres, Redis), `/api/v1`.                  |
-| `apps/mcp-gateway` | 4100 | Fastify; health only. MCP endpoints arrive with ZION-036 behind the policy engine. |
-| `apps/worker`      | 4200 | BullMQ consumers for registered queues; health server with Redis readiness.        |
+| Service            | Port | Status (Phase 0)                                                              |
+| ------------------ | ---- | ----------------------------------------------------------------------------- |
+| `apps/web`         | 3000 | Next.js 16, Cache Components. Home page shows live service status; `/health`. |
+| `apps/api`         | 4000 | Fastify; `/health`, `/health/ready` (Postgres, Redis), `/api/v1`.             |
+| `apps/mcp-gateway` | 4100 | Fastify; stateless MCP Streamable HTTP for external clients (Phase 2).        |
+| `apps/worker`      | 4200 | BullMQ consumers for registered queues; health server with Redis readiness.   |
 
 Long-running work (agent runs, ingestion, investigations) never depends on a frontend request's
 lifetime. It is queued with IDs, not credentials, and resolved and authorised again at execution.
@@ -39,6 +39,11 @@ lifetime. It is queued with IDs, not credentials, and resolved and authorised ag
 | `@zion/queue`         | Redis connection, BullMQ queue factory, default retry/retention                                          |
 | `@zion/types`         | API envelope types, error codes, health report, queue names                                              |
 | `@zion/ui`            | Design tokens (Tailwind v4 `@theme`), shadcn-style components                                            |
+
+Phase 1 added `@zion/auth` (token verification, permission matrix, MCP tokens) and
+`@zion/validators` (Zod request schemas). Phase 2 added `@zion/security` (vault, egress guard,
+canonical hashing, redaction, policy engine) and `@zion/mcp` (remote client, classification,
+argument validation, execution service, synthetic server).
 
 Planned per blueprint §9, created when their phase starts: `auth`, `validators` (Phase 1); `mcp`,
 `security`, `integrations` (Phase 2); `ai` (Phase 3); `knowledge` (Phase 4); `agents`, `workflows`
@@ -72,7 +77,18 @@ Queues follow blueprint §69: `mcp-health`, `knowledge-ingestion`, `ai-execution
 handlers in `apps/worker/src/processors.ts`. Jobs are dispatched by name, and unknown names fail as
 unrecoverable. Defaults are 3 attempts with exponential backoff and bounded retention.
 
-Phase 0 registers `maintenance.ping`, a side-effect-free round-trip probe.
+Phase 0 registers `maintenance.ping`, a side-effect-free round-trip probe. Phase 2 registers
+`mcp.health_sweep` on `mcp-health`, scheduled every `MCP_HEALTH_INTERVAL_SECONDS`.
+
+## MCP execution path (Phase 2)
+
+```
+web (server action) ─┐
+                     ├─> executeTool (@zion/mcp): load tool in caller's RLS scope → validate arguments
+external MCP client ─┘   → evaluateToolPolicy → rate limit → deny | approval request | call upstream
+   via gateway             (credential decrypted server-side, guarded fetch) → redact → log
+approval (human) ──────> decideApproval: lock → re-check version/hash/membership/policy → consume → execute
+```
 
 ## Environments
 

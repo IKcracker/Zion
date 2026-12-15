@@ -36,6 +36,27 @@ force and those owed by each phase.
 | Web              | Session refresh in `proxy.ts` (optimistic only); tokens stay in httpOnly cookies and server code; safe `next` redirects |
 | Service role     | Not used by Phase 1 code paths                                                                                          |
 
+### Added in Phase 2 (MCP)
+
+| Area              | Control                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Credentials       | AES-256-GCM, bound to org + credential ID (AAD); ciphertext in `private.credential_secrets` with no client grants; write-only API    |
+| Egress            | HTTPS only; DNS-time refusal of private/reserved/mapped addresses (anti-rebinding); redirects refused; bounded responses (D-017)     |
+| Policy engine     | Pure `evaluateToolPolicy` (`@zion/security`) on every API and gateway call: status, review, role, scope, risk, environment, override |
+| Tool review       | Discovered tools start `pending_review` and disabled; a changed definition (schema hash) is disabled and needs review again          |
+| Destructive tools | `delete` denied by default; critical risk always denied; production deletes always denied (D-020)                                    |
+| Production        | Writes need `production_writes_enabled` (admin-only flag) and an approval; reads above low risk need approval                        |
+| Approvals         | Bound to tool version, schema hash, arguments hash, environment, policy version; atomic consume; replay → 409; 24 h expiry           |
+| Four-eyes         | Approvers are owner/admin/manager; in production the requester cannot approve (code + trigger)                                       |
+| Arguments         | JSON Schema validation (Ajv 2020) before policy and before any upstream call; 64 KB cap                                              |
+| Execution log     | Append-only outcome columns, forward-only status transitions (trigger); arguments and results redacted and size-bounded              |
+| Results           | Tool results are labelled untrusted data in the UI and the gateway; never treated as instructions                                    |
+| External clients  | `zmcp_` HS256 tokens (iss/aud/exp, ≤ 90 days), project + environment bound; registration, membership, role re-checked per request    |
+| Gateway           | Origin allow-list, project in URL must match token, `WWW-Authenticate` on 401; only approved, enabled, non-denied tools are listed   |
+| Rate limits       | Per connection per minute, counted in Postgres (D-022); per-connection timeout 1–60 s                                                |
+| Worker            | Health sweep uses a privileged pool and explicit per-connection scope; jobs carry IDs, never credentials                             |
+| Tenant isolation  | Composite FKs on every MCP table; RLS everywhere; cross-tenant IDs → 404 (tested)                                                    |
+
 ## Required architecture (all phases)
 
 - **Isolation:** RLS + server authorisation + scoped membership + composite keys. Organisation
@@ -77,12 +98,15 @@ force and those owed by each phase.
 
 - Changing a URL cannot retrieve another tenant's project (Phase 1 — covered by
   `apps/api/src/tenant-isolation.test.ts`).
-- Client A credentials cannot execute in Client B; knowledge retrieval is scoped (Phases 2, 4).
-- Agents cannot grant themselves permission; revoked connections stop executing (Phases 2, 6).
-- Production writes without approval fail; modified or replayed approvals fail (Phase 2).
+- Client A credentials cannot execute in Client B (Phase 2 — `apps/mcp-gateway/src/phase2.test.ts`,
+  tenant isolation); knowledge retrieval is scoped (Phase 4).
+- Revoked tokens and disabled connections stop executing (Phase 2 — covered); agents cannot grant
+  themselves permission (Phase 6).
+- Writes without approval do not execute; replayed approvals fail (Phase 2 — covered). Modified
+  arguments are rejected by hash re-check at approval time.
 - Duplicate webhooks do not create duplicate tickets; retries do not repeat completed writes (Phase 5).
 - Malicious document/tool instructions cannot override policy (Phases 3–5).
-- MCP redirects to protected network infrastructure are rejected (Phase 2).
+- MCP redirects to protected network infrastructure are rejected (Phase 2 — `packages/mcp/src/mcp.test.ts`).
 - Errors, logs and AI responses do not expose credentials (all; Phase 0 covers logs and health).
 
 ## Reporting

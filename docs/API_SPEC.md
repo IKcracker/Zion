@@ -73,13 +73,49 @@ List endpoints take `?organisationId=` and verify membership server-side.
 | GET, POST, DELETE  | `/environments/:id/members[/:userId]`          | Access to restricted environments                           |
 | GET                | `/audit-logs?organisationId=&limit=&cursor=`   | owner/admin; keyset pagination, `meta.nextCursor`           |
 
+### Phase 2 — MCP (`/api/v1`, same auth and 404/403 rules)
+
+Credentials are write-only: no response ever contains one. Upstream failures map to
+`MCP_CONNECTION_FAILED` (502), `MCP_TIMEOUT` (504) or `EGRESS_BLOCKED` (400). "Configure" means
+owner/admin, or a manager/developer assigned to the project.
+
+| Method     | Path                                                           | Notes                                                                                             |
+| ---------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| GET        | `/mcp-connections?organisationId=&projectId=`                  | Connections visible to the caller                                                                 |
+| POST       | `/projects/:id/mcp-connections`                                | Configure; `{environmentId, name, url, authType, credential?, timeoutMs?, rateLimitPerMinute?}`   |
+| GET, PATCH | `/mcp-connections/:id`                                         | PATCH: configure; changing `url` resets status to `draft`                                         |
+| PUT        | `/mcp-connections/:id/credential`                              | Replace the credential (encrypted server-side)                                                    |
+| POST       | `/mcp-connections/:id/test`                                    | Initialise + ping; records a health check; returns server info and protocol version               |
+| POST       | `/mcp-connections/:id/discover`                                | Lists tools, classifies, namespaces, versions; changed definitions need review again              |
+| POST       | `/mcp-connections/:id/activate`                                | 409 unless healthy/degraded and discovered                                                        |
+| POST       | `/mcp-connections/:id/disable`                                 | Stops all execution through the connection                                                        |
+| GET        | `/mcp-connections/:id/health`                                  | Recent health checks                                                                              |
+| GET        | `/mcp-connections/:id/tools`                                   | Tools with `effectivePolicy` for the caller                                                       |
+| GET        | `/mcp-tools/:id`                                               | Tool with version history                                                                         |
+| PATCH      | `/mcp-tools/:id/policy`                                        | Configure; `{reviewStatus?, enabled?, approvalRequired?, policyMode?}`                            |
+| POST       | `/mcp-tools/:id/execute`                                       | `{arguments}` → 200 executed · 202 awaiting approval (`approvalId`) · 403 denied (`details.code`) |
+| GET        | `/mcp-executions?organisationId=&connectionId=&limit=&cursor=` | Keyset pagination; redacted arguments and results                                                 |
+| GET        | `/mcp-executions/:id`                                          | One execution                                                                                     |
+| GET        | `/approvals?organisationId=&status=`                           | Approval requests visible to the caller                                                           |
+| GET        | `/approvals/:id`                                               | Adds `canDecide` for the caller                                                                   |
+| POST       | `/approvals/:id/approve`                                       | Owner/admin/manager; production four-eyes; re-checks then executes once; replay → 409             |
+| POST       | `/approvals/:id/reject`                                        | `{reason}`                                                                                        |
+| GET        | `/mcp-tokens?organisationId=`                                  | The caller's external client registrations                                                        |
+| POST       | `/projects/:id/mcp-tokens`                                     | `{environmentId, name, scopes, expiresInDays}` → token shown once + `gatewayUrl`                  |
+| POST       | `/mcp-tokens/:id/revoke`                                       | Immediate; the gateway re-checks every request                                                    |
+
+### MCP gateway (`apps/mcp-gateway`, port 4100)
+
+`POST|GET|DELETE /mcp` and `/projects/:projectId/mcp` — MCP Streamable HTTP, stateless. Requires
+`Authorization: Bearer zmcp_…`. Lists the token's environment's approved, enabled, non-denied tools
+as `<namespace>__<tool>` plus `zion__get_action_status`. Approval-required calls return the pending
+approval ID instead of executing. 401 carries `WWW-Authenticate: Bearer realm="zion-mcp"`.
+
 ## Planned endpoints
 
 From the blueprint, §54–57:
 
-- **Phase 2:** `/projects/:id/mcp-connections`, `/mcp-connections/:id[/test|/discover|/activate|/disable|/tools]`,
-  `/mcp-tools/:id/policy`, `/mcp-tools/:id/execute`, `/mcp-executions[/:id]`,
-  `/integrations/…`, `/approvals[/:id][/approve|/reject]`
+- **Phase 2 (deferred):** `/integrations/…` (templates and OAuth upstreams, D-021)
 - **Phase 3:** `/ai/providers[/:id/test]`, `/ai/models`, `/projects/:id/conversations`,
   `/conversations/:id/messages`, `/conversations/:id/cancel`, `/usage`
 - **Phase 4:** `/projects/:id/knowledge`, `/projects/:id/knowledge/documents`,

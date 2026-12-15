@@ -59,6 +59,20 @@ from the app directory.
    (confirmation, reset) are captured by Supabase's mail catcher (Inbucket/Mailpit).
 3. Invite teammates from **Team**. The one-time link is shown to you to share.
 
+### MCP connections locally (Phase 2)
+
+1. Set `ZION_VAULT_KEYS` and `ZION_MCP_TOKEN_SECRET` in `.env` (generation commands in
+   [.env.example](.env.example)) and keep `MCP_ALLOWED_PRIVATE_HOSTS=127.0.0.1:4300`, then
+   `pnpm db:start` (or `pnpm exec supabase migration up` on a running stack) and `pnpm dev`.
+2. `pnpm mcp:synthetic` starts a deterministic test MCP server on http://127.0.0.1:4300/mcp
+   (two reads, a simulated write, a destructive tool that policy blocks).
+3. In Zion open **MCP** → register that URL against a project environment → **Test** →
+   **Discover tools** → approve tools → **Activate**. Try a read; writes go to **Approvals**.
+4. **MCP → External access** issues a project-scoped token. Connect Claude Code with the command
+   shown there:
+   `claude mcp add --transport http zion http://localhost:4100/projects/<projectId>/mcp --header "Authorization: Bearer <token>"`.
+   Only approved, enabled tools are listed; writes still wait for approval in Zion.
+
 Health endpoints: `GET /health` (liveness) and `GET /health/ready` (dependency readiness) on every
 backend service; `GET /health` on the web app. The home page shows live service status.
 
