@@ -32,9 +32,38 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
 
 ## Applied migrations
 
-| Version          | Name         | Contents                                                                                     |
-| ---------------- | ------------ | -------------------------------------------------------------------------------------------- |
-| `20261215000000` | `foundation` | `private` schema (no API exposure); `private.set_updated_at()`, `private.prevent_mutation()` |
+| Version          | Name                     | Contents                                                                                     |
+| ---------------- | ------------------------ | -------------------------------------------------------------------------------------------- |
+| `20261215000000` | `foundation`             | `private` schema (no API exposure); `private.set_updated_at()`, `private.prevent_mutation()` |
+| `20261215000100` | `multitenant_foundation` | Phase 1 tenancy: see below                                                                   |
+
+### `multitenant_foundation` (Phase 1)
+
+- **Tables:** `profiles` (1:1 `auth.users`, created by trigger), `organisations`, `organisation_members`
+  (role enum `owner|admin|manager|developer|support|viewer`, status `active|suspended`),
+  `organisation_invitations` (sha256 token hash only, 7-day expiry, one pending invite per email),
+  `clients`, `client_members`, `projects` (status/health enums, `code` unique per org),
+  `project_members`, `project_environments` (`restricted`, `production_writes_enabled` only for
+  `production`), `environment_members`, `audit_logs` (append-only).
+- **Cross-tenant integrity:** child rows carry `organisation_id` and reference parents through composite
+  keys `(organisation_id, id)`, so a project can never point at another organisation's client, and
+  member rows must reference a member of the same organisation.
+- **RLS:** enabled on every table; `anon` has no grants. Policies call `security definer` helpers in
+  `private` (`member_role`, `has_org_role`, `is_org_admin`, `client_row_visible`,
+  `project_row_visible`, `environment_row_visible`, `can_access_*`). Row predicates take the row's own
+  columns so `INSERT … RETURNING` works for rows created in the same statement.
+- **Visibility:** owners/admins see everything in the organisation; other members see clients they are
+  assigned to (and all their projects) plus projects they are assigned to. Restricted environments
+  (production always) are visible to owners/admins and assigned environment members only.
+- **Triggers:** new user → profile; new client → creator becomes client member; new project → creator
+  becomes project member + Development, Testing, UAT and restricted read-only Production environments;
+  member guard (only owners change owners; last owner cannot leave or be demoted); environment guard
+  (protection flags owner/admin only, `kind` immutable); generic audit trigger on 9 tables recording
+  actor, action, changed column names (never values) and the request ID.
+- **RPCs:** `private.create_organisation(name, slug)`, `private.accept_invitation(token)` (email must
+  match the signed-in user).
+- **Deferred from the blueprint inventory:** `roles`/`permissions`/`role_permissions` (system roles are
+  an enum + code matrix; see D-009), `client_contacts`, `project_settings` (fields live on `projects`).
 
 ## Planned inventory
 

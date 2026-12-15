@@ -19,6 +19,23 @@ force and those owed by each phase.
 | Database         | Internal helpers in a `private` schema with `public` access revoked; functions pin `search_path = ''`            |
 | Audit primitive  | `private.prevent_mutation()` trigger for append-only tables                                                      |
 
+### Added in Phase 1
+
+| Area             | Control                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Authentication   | Supabase Auth; the API verifies every access token (JWKS or HS256, audience `authenticated`, UUID `sub`)                |
+| Tenant isolation | API runs each request in a transaction as role `authenticated` with the caller's JWT claims, so RLS always applies      |
+| Authorisation    | Explicit permission matrix (`@zion/auth`) checked in the API on top of RLS; UI checks are cosmetic only                 |
+| Identifiers      | Org/client/project IDs from requests are only filters; membership is re-checked server-side                             |
+| Existence hiding | Non-members and RLS-hidden rows get 404                                                                                 |
+| Cross-org links  | Composite foreign keys make cross-organisation references impossible in the database                                    |
+| Invitations      | 256-bit random token, only sha256 stored, single use, 7-day expiry, bound to the invited email                          |
+| Ownership        | Triggers: only owners change owners; an organisation always keeps an active owner                                       |
+| Environments     | Production is restricted and read-only by default; protection flags are owner/admin-only (trigger-enforced)             |
+| Audit            | Trigger-written, append-only `audit_logs` with actor and request ID; changed column names only, never values            |
+| Web              | Session refresh in `proxy.ts` (optimistic only); tokens stay in httpOnly cookies and server code; safe `next` redirects |
+| Service role     | Not used by Phase 1 code paths                                                                                          |
+
 ## Required architecture (all phases)
 
 - **Isolation:** RLS + server authorisation + scoped membership + composite keys. Organisation
@@ -58,7 +75,8 @@ force and those owed by each phase.
 
 ## Critical security tests (owed by the phase that introduces the surface)
 
-- Changing a URL cannot retrieve another tenant's project (Phase 1).
+- Changing a URL cannot retrieve another tenant's project (Phase 1 — covered by
+  `apps/api/src/tenant-isolation.test.ts`).
 - Client A credentials cannot execute in Client B; knowledge retrieval is scoped (Phases 2, 4).
 - Agents cannot grant themselves permission; revoked connections stop executing (Phases 2, 6).
 - Production writes without approval fail; modified or replayed approvals fail (Phase 2).

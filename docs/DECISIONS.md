@@ -56,3 +56,31 @@ tests are never skipped.
 
 Supabase CLI 3.6 generates `supabase/config.jsonc` rather than `config.toml`. The CLI's experimental
 "lighter local stack" was not adopted. It is opt-in and would need owner approval.
+
+## D-009 — System roles as an enum plus a code permission matrix · Accepted · 2026-12-15
+
+The blueprint lists `roles`, `permissions` and `role_permissions` tables. Phase 1 needs only the six
+system roles of §12, so they are a Postgres enum and the matrix lives in `@zion/auth` (unit-tested), with
+RLS helpers encoding the same rules. Tables come in when custom roles are needed (a later phase); the
+enum then maps 1:1 onto seeded system roles.
+
+## D-010 — Data path: browser → Next.js server → API → Postgres with RLS · Accepted · 2026-12-15
+
+The browser talks to Supabase only for authentication. All data goes through Next.js Server Components
+and Server Actions to the Fastify API, which verifies the Supabase JWT and runs each request in a
+transaction with `set local role authenticated` and the caller's claims, so RLS applies even to the
+API's own queries. The `anon` role has no table grants, so the public Supabase REST endpoint cannot be
+used to bypass the API. Permission checks in the API add 403s and business rules on top of RLS.
+
+## D-011 — Audit by database triggers · Accepted · 2026-12-15
+
+Audit entries are written by a generic trigger, so no code path can forget to audit and direct SQL is
+covered too. Entries record the actor (`auth.uid()`), action, target and the API request ID (passed via
+`set_config('zion.request_id')`), and record changed column names, never values, to avoid copying
+sensitive data. Higher-level events such as sign-in and approvals are logged by the application in
+later phases.
+
+## D-012 — Invitations are shared by link in Phase 1 · Accepted · 2026-12-15
+
+No email provider is configured yet. Creating an invitation returns a one-time link that the inviter
+shares, and only the token hash is stored. Email delivery joins the notifications work (ZION-108).

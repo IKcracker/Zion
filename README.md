@@ -47,6 +47,16 @@ Without Docker, everything still starts. API and gateway readiness show their da
 For server-side settings in the web app, put them in `apps/web/.env.local`. Next.js reads env files
 from the app directory.
 
+### Signing in locally (Phase 1)
+
+1. `pnpm db:start`, then copy the printed API URL, anon key and JWT secret into `.env`
+   (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_URL`,
+   `SUPABASE_JWT_SECRET`), and set `DATABASE_URL`. Copy the `NEXT_PUBLIC_*`, `NEXT_PUBLIC_SITE_URL`
+   and `ZION_API_URL` lines into `apps/web/.env.local`.
+2. `pnpm dev`, open http://localhost:3000/register, then create an organisation. Local auth emails
+   (confirmation, reset) are captured by Supabase's mail catcher (Inbucket/Mailpit).
+3. Invite teammates from **Team**. The one-time link is shown to you to share.
+
 Health endpoints: `GET /health` (liveness) and `GET /health/ready` (dependency readiness) on every
 backend service; `GET /health` on the web app. The home page shows live service status.
 

@@ -46,13 +46,37 @@ served separately by `apps/mcp-gateway`.
 | GET    | `/api/v1`       | api          | API identity: `{name, apiVersion, version}`                                                    |
 | GET    | `/health`       | web          | Frontend liveness                                                                              |
 
+### Phase 1 (`/api/v1`, all require `Authorization: Bearer <Supabase access token>`)
+
+Missing/invalid token → 401. Resources in organisations the caller does not belong to, and rows RLS
+hides, return **404** (existence is never revealed). A member lacking a permission gets **403**.
+List endpoints take `?organisationId=` and verify membership server-side.
+
+| Method             | Path                                           | Notes                                                       |
+| ------------------ | ---------------------------------------------- | ----------------------------------------------------------- |
+| GET, PATCH         | `/me`                                          | Profile + active organisations with role                    |
+| GET, POST          | `/organisations`                               | POST creates the org and its owner atomically (201)         |
+| GET, PATCH         | `/organisations/:id`                           | PATCH: owner/admin                                          |
+| GET                | `/organisations/:id/members`                   | Any member                                                  |
+| PATCH, DELETE      | `/organisations/:id/members/:userId`           | owner/admin; only owners touch owners/admins; self-leave ok |
+| GET, POST          | `/organisations/:id/invitations`               | owner/admin; POST returns the one-time `token`/`acceptPath` |
+| DELETE             | `/organisations/:id/invitations/:invitationId` | Revoke                                                      |
+| POST               | `/invitations/accept`                          | `{token}`; invite email must match the caller               |
+| GET, POST          | `/clients`                                     | POST: owner/admin/manager                                   |
+| GET, PATCH         | `/clients/:id`                                 | `status: archived` archives                                 |
+| GET, POST, DELETE  | `/clients/:id/members[/:userId]`               | Client assignment                                           |
+| GET, POST          | `/projects`                                    | `?clientId=` filter; POST: owner/admin/manager              |
+| GET, PATCH         | `/projects/:id`                                | GET adds `viewerRole`, `viewerCanManage`                    |
+| GET, POST, DELETE  | `/projects/:id/members[/:userId]`              | Project assignment                                          |
+| GET, POST          | `/projects/:id/environments`                   | Restricted environments: admins only create                 |
+| GET, PATCH, DELETE | `/environments/:id`                            | Protection flags admin-only; production cannot be deleted   |
+| GET, POST, DELETE  | `/environments/:id/members[/:userId]`          | Access to restricted environments                           |
+| GET                | `/audit-logs?organisationId=&limit=&cursor=`   | owner/admin; keyset pagination, `meta.nextCursor`           |
+
 ## Planned endpoints
 
 From the blueprint, §54–57:
 
-- **Phase 1:** `/organisations`, `/organisations/:id`, `/organisations/:id/invitations`, `/clients`,
-  `/clients/:id`, `/projects`, `/projects/:id`, `/projects/:id/environments`,
-  `/projects/:id/members`, `/audit-logs`
 - **Phase 2:** `/projects/:id/mcp-connections`, `/mcp-connections/:id[/test|/discover|/activate|/disable|/tools]`,
   `/mcp-tools/:id/policy`, `/mcp-tools/:id/execute`, `/mcp-executions[/:id]`,
   `/integrations/…`, `/approvals[/:id][/approve|/reject]`

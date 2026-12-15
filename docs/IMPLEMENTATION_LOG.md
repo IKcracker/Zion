@@ -69,3 +69,86 @@ service URLs are server-only in the web app.
 
 Phase 1 — `feat/ZION-011-multitenant-foundation`: Supabase Auth, profiles, organisations,
 memberships, roles, RLS, clients, projects, environments, app shell, audit log.
+
+## Phase 1 — Multi-tenant SaaS foundation · ZION-011 to ZION-025 · 2026-12-15
+
+Branch `feat/ZION-011-multitenant-foundation`.
+
+### What was built
+
+- **Database** (`supabase/migrations/20261215000100_multitenant_foundation.sql`): profiles,
+  organisations, memberships, invitations, clients, projects, environments, client/project/environment
+  members and an append-only audit log, with RLS on every table, composite foreign keys that block
+  cross-organisation references, ownership and environment-protection triggers, trigger-based auditing
+  and two RPCs (create organisation, accept invitation). See DATABASE_SCHEMA.md.
+- **`@zion/auth`**: the §12 role/permission matrix (`can`, `grantFor`, `isAdminRole`) and a Supabase JWT
+  verifier (JWKS or HS256).
+- **`@zion/validators`**: Zod schemas for every Phase 1 input, shared by the API (authoritative) and
+  web forms (early feedback).
+- **`@zion/database`**: `createScopedDatabase` runs each request as role `authenticated` with the
+  caller's claims and request ID, and the PGlite harness gains a Supabase auth stand-in.
+- **API** (`apps/api` 0.2.0): Bearer-token hook, `/me`, organisations, members, invitations, clients,
+  projects, environments, assignments and the audit log. DB errors are mapped to safe HTTP errors, and
+  only owners change owner/admin roles. See API_SPEC.md.
+- **Web** (`apps/web`):
+  - Supabase SSR session refresh in `proxy.ts`.
+  - Sign in, register, password reset and the email callback.
+  - Workspace picker with organisation creation, invitation acceptance, and account and password
+    settings.
+  - Workspace shell with an organisation switcher, dashboard, client list and detail, project list
+    and detail (environments, protection flags, assignments), team (roles, suspension, invitations by
+    link, leave), activity (paginated audit) and organisation settings.
+  - All data flows through Server Components and Server Actions to the API. Every page has loading
+    (Suspense skeletons), empty, error (`error.tsx`), not-found and permission-denied states.
+- **UI kit**: `Input`, `Textarea`, `Select`, `Checkbox`, `Field`, `Label`, `EmptyState`,
+  `Skeleton` and `Alert`.
+
+### Database changes
+
+One new migration: `20261215000100_multitenant_foundation`. It is additive and applies cleanly after
+`foundation`.
+
+### Security considerations
+
+- The API enforces tenant isolation twice: RLS through `set local role authenticated`, then explicit
+  permission checks.
+- Non-members get 404. Invitation tokens are hashed, single-use and email-bound.
+- `anon` has no grants, and the service role is unused.
+- The proxy is optimistic only, and redirect targets are sanitised.
+- The audit log records column names, never values.
+
+See SECURITY.md and decisions D-009 to D-012.
+
+### Commands and actual results
+
+| Command                    | Result                                                                                                                                                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vitest run`               | 7 files, 19 tests passed, including `tenant-isolation.test.ts` (cross-tenant 404s, cross-org writes blocked, invitation theft 403, developer limits, restricted production hidden, last-owner guard, audit) |
+| `turbo run typecheck lint` | 26/26 tasks passed                                                                                                                                                                                          |
+| `prettier --check .`       | Passed                                                                                                                                                                                                      |
+| `next build` (apps/web)    | Passed; all app routes partially prerendered (static shell + streamed session data), `/auth/callback` dynamic, proxy active                                                                                 |
+| `next start` smoke test    | `/`, `/login`, `/register`, `/invite/x` render; `/workspaces`, `/w/*`, `/account` redirect signed-out visitors to `/login`                                                                                  |
+
+Bugs found and fixed through the tests:
+
+- RLS rejected `INSERT … RETURNING` because the select policy looked the new row up by id. Policies
+  now use row-based predicates.
+- The audit log returned 404 to non-admin members; it now returns 403.
+- Pages could prerender statically when auth env vars were absent at build time. The session helper
+  now reads cookies first.
+
+### Limitations and blockers
+
+- **No Docker on this machine:**
+  - Not yet run against a real Supabase stack: sign-up, email confirmation, password reset emails, or
+    the JWKS verification path. HS256 verification and the full API and RLS stack are tested on PGlite.
+  - Run `pnpm db:start` and fill `.env` (see `.env.example`) to try it end to end.
+- **Invitation emails are not sent:** the inviter shares the one-time link (D-012).
+- **No custom roles:** the six system roles only (D-009). `client_contacts` and `project_settings` are
+  deferred.
+- **No CI run yet:** the branch has not been through CI.
+
+### Next task
+
+Phase 2 — `feat/ZION-026-mcp-gateway`: credential vault references, MCP connection registry, tool
+discovery, the policy engine and approvals.

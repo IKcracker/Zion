@@ -28,24 +28,27 @@ credentials ✅
 
 | Issue    | Task                          | Status |
 | -------- | ----------------------------- | ------ |
-| ZION-011 | Authentication                | ⬜     |
-| ZION-012 | Registration and verification | ⬜     |
-| ZION-013 | Organisation creation         | ⬜     |
-| ZION-014 | Organisation switching        | ⬜     |
-| ZION-015 | Team invitations              | ⬜     |
-| ZION-016 | Roles and permissions         | ⬜     |
-| ZION-017 | Tenant isolation and RLS      | ⬜     |
-| ZION-018 | Application shell             | ⬜     |
-| ZION-019 | Organisation dashboard        | ⬜     |
-| ZION-020 | Client CRUD                   | ⬜     |
-| ZION-021 | Project CRUD                  | ⬜     |
-| ZION-022 | Environment management        | ⬜     |
-| ZION-023 | Project member assignment     | ⬜     |
-| ZION-024 | Audit logging foundation      | ⬜     |
-| ZION-025 | Organisation/account settings | ⬜     |
+| ZION-011 | Authentication                | ✅     |
+| ZION-012 | Registration and verification | ✅     |
+| ZION-013 | Organisation creation         | ✅     |
+| ZION-014 | Organisation switching        | ✅     |
+| ZION-015 | Team invitations              | ✅     |
+| ZION-016 | Roles and permissions         | ✅     |
+| ZION-017 | Tenant isolation and RLS      | ✅     |
+| ZION-018 | Application shell             | ✅     |
+| ZION-019 | Organisation dashboard        | ✅     |
+| ZION-020 | Client CRUD                   | ✅     |
+| ZION-021 | Project CRUD                  | ✅     |
+| ZION-022 | Environment management        | ✅     |
+| ZION-023 | Project member assignment     | ✅     |
+| ZION-024 | Audit logging foundation      | ✅     |
+| ZION-025 | Organisation/account settings | ✅     |
 
 **Acceptance:** two organisations manage clients, projects and members with no cross-tenant
 access; direct API calls cannot bypass restrictions.
+
+Status: implemented and verified on PGlite plus a production build. Live Supabase sign-up and email
+flows await a Docker/Supabase environment (see IMPLEMENTATION_LOG).
 
 ## Phase 2 — MCP infrastructure (weeks 6–9) · `feat/ZION-026-mcp-gateway`
 
