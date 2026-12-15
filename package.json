@@ -22,7 +22,8 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
-    "db:new": "supabase migration new"
+    "db:new": "supabase migration new",
+    "mcp:synthetic": "pnpm --filter @zion/mcp-gateway synthetic"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

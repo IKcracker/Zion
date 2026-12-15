@@ -42,3 +42,51 @@ export const formatDateTime = (value: string | null | undefined) =>
 
 export const displayName = (person: { fullName: string | null; email: string }) =>
   person.fullName || person.email;
+
+export const MCP_HEALTH_TONE: Record<string, Tone> = {
+  healthy: "success",
+  degraded: "warning",
+  down: "error",
+  unknown: "neutral",
+};
+export const MCP_STATUS_TONE: Record<string, Tone> = {
+  active: "success",
+  draft: "info",
+  disabled: "neutral",
+};
+export const RISK_TONE: Record<string, Tone> = {
+  low: "success",
+  medium: "info",
+  high: "warning",
+  critical: "error",
+};
+export const REVIEW_TONE: Record<string, Tone> = {
+  approved: "success",
+  pending_review: "info",
+  changed: "warning",
+  rejected: "neutral",
+};
+export const OUTCOME_TONE: Record<string, Tone> = {
+  allow: "success",
+  approval: "warning",
+  deny: "error",
+};
+export const EXECUTION_TONE: Record<string, Tone> = {
+  succeeded: "success",
+  running: "info",
+  awaiting_approval: "warning",
+  denied: "error",
+  failed: "error",
+  cancelled: "neutral",
+};
+export const APPROVAL_TONE: Record<string, Tone> = {
+  pending: "warning",
+  approved: "info",
+  executed: "success",
+  rejected: "neutral",
+  expired: "neutral",
+  cancelled: "neutral",
+  failed: "error",
+};
+
+export const formatJson = (value: unknown) => JSON.stringify(value ?? {}, null, 2);

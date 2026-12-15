@@ -1,7 +1,16 @@
 "use client";
 
 import { cn } from "@zion/ui/lib/utils";
-import { Activity, Building2, FolderKanban, LayoutDashboard, Settings, Users } from "lucide-react";
+import {
+  Activity,
+  Building2,
+  FolderKanban,
+  LayoutDashboard,
+  Plug,
+  Settings,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 
@@ -9,6 +18,8 @@ const ITEMS = [
   { href: "", label: "Dashboard", icon: LayoutDashboard },
   { href: "/clients", label: "Clients", icon: Building2 },
   { href: "/projects", label: "Projects", icon: FolderKanban },
+  { href: "/mcp", label: "MCP", icon: Plug },
+  { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/team", label: "Team", icon: Users },
   { href: "/activity", label: "Activity", icon: Activity },
   { href: "/settings", label: "Settings", icon: Settings },

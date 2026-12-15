@@ -8,7 +8,7 @@ import {
   CardTitle,
 } from "@zion/ui/components/card";
 import { Field, Input, Select } from "@zion/ui/components/form";
-import { Alert, EmptyState } from "@zion/ui/components/states";
+import { EmptyState } from "@zion/ui/components/states";
 import { StatusBadge } from "@zion/ui/components/status-badge";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -158,12 +158,7 @@ async function Team({ params }: Pick<PageProps<"/w/[orgSlug]/team">, "params">) 
               action={inviteMember.bind(null, org.id)}
               submitLabel="Create invitation"
               resetOnSuccess
-              renderValue={(link) => (
-                <Alert tone="info">
-                  <p className="mb-1 font-medium">Invitation link</p>
-                  <code className="block break-all text-xs">{link}</code>
-                </Alert>
-              )}
+              valueLabel="Invitation link"
             >
               <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
                 <Field label="Email" htmlFor="invite-email">

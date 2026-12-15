@@ -20,8 +20,13 @@ export interface ActionFormProps {
   confirm?: string;
   /** Hide the success message (for inline buttons). */
   quiet?: boolean;
-  /** Renders something from a successful result, e.g. a one-time link. */
+  /**
+   * Renders something from a successful result. Functions cannot cross the server/client
+   * boundary, so server components use `valueLabel`; client wrappers may use `renderValue`.
+   */
   renderValue?: (value: string) => ReactNode;
+  /** Shows a successful result value (e.g. a one-time link) under this label. Server-safe. */
+  valueLabel?: string;
   inline?: boolean;
 }
 
@@ -38,6 +43,7 @@ export function ActionForm({
   confirm,
   quiet,
   renderValue,
+  valueLabel,
   inline,
 }: ActionFormProps) {
   const [state, formAction, pending] = useActionState<ActionState | undefined, FormData>(
@@ -79,6 +85,12 @@ export function ActionForm({
         <Alert tone="success">{state.message}</Alert>
       )}
       {state?.ok && state.value && renderValue?.(state.value)}
+      {state?.ok && state.value && valueLabel && (
+        <Alert tone="info">
+          <p className="mb-1 font-medium">{valueLabel}</p>
+          <code className="block break-all text-xs">{state.value}</code>
+        </Alert>
+      )}
       <div className={inline ? "contents" : "flex justify-end"}>
         <Button type="submit" variant={variant} size={size} disabled={pending}>
           {pending ? (pendingLabel ?? "Working…") : submitLabel}

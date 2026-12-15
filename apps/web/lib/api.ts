@@ -35,7 +35,7 @@ export const getAccessToken = cache(async (): Promise<string | null> => {
   }
 });
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 interface Envelope<T> {
   data: T;
   meta?: { nextCursor?: string | null };
