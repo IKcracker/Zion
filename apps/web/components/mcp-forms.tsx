@@ -13,12 +13,22 @@ export interface ScopeGroup {
 }
 
 /** Grouped project → environment picker. Value is `<projectId>:<environmentId>`. */
-export function ScopePicker({ groups, id = "scope" }: { groups: ScopeGroup[]; id?: string }) {
+export function ScopePicker({
+  groups,
+  id = "scope",
+  label = "Project environment",
+  placeholder = "Choose an environment…",
+}: {
+  groups: ScopeGroup[];
+  id?: string;
+  label?: string;
+  placeholder?: string;
+}) {
   return (
-    <Field label="Project environment" htmlFor={id}>
+    <Field label={label} htmlFor={id}>
       <Select id={id} name="scope" required defaultValue="">
         <option value="" disabled>
-          Choose an environment…
+          {placeholder}
         </option>
         {groups.map((group) => (
           <optgroup key={group.project} label={group.project}>

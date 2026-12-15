@@ -77,6 +77,9 @@ export interface Project {
   targetDate: string | null;
   managerId: string | null;
   techStack: string[];
+  aiInstructions: string;
+  businessRules: string;
+  defaultAiModelId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -258,4 +261,160 @@ export interface McpToken {
   environmentKind: Environment["kind"];
   userName: string | null;
   userEmail: string | null;
+}
+
+// ── AI workspace (Phase 3) ──────────────────────────────────────
+export type AiProviderKind = "anthropic" | "openai" | "simulated";
+
+export interface AiProvider {
+  id: string;
+  organisationId: string;
+  kind: AiProviderKind;
+  name: string;
+  status: "draft" | "active" | "disabled";
+  hasCredential: boolean;
+  /** Last four characters of the key; admins only. */
+  keyHint: string | null;
+  availableModels: string[];
+  lastValidatedAt: string | null;
+  lastError: string | null;
+  enabledModels: number;
+  createdAt: string;
+}
+
+export interface AiModel {
+  id: string;
+  providerId: string;
+  providerName: string;
+  providerKind: AiProviderKind;
+  providerStatus: AiProvider["status"];
+  modelId: string;
+  displayName: string;
+  contextWindow: number;
+  maxOutputTokens: number;
+  supportsTools: boolean;
+  inputPrice: number;
+  outputPrice: number;
+  cacheReadPrice: number | null;
+  cacheWritePrice: number | null;
+  enabled: boolean;
+  isDefault: boolean;
+  /** The provider reported this model for the stored key (always true for simulated). */
+  available: boolean;
+  /** Enabled, provider active, and allowed in this deployment. */
+  usable: boolean;
+}
+
+export interface Conversation {
+  id: string;
+  organisationId: string;
+  projectId: string;
+  projectName: string;
+  projectCode: string;
+  environmentId: string | null;
+  environmentName: string | null;
+  environmentKind: string | null;
+  modelId: string;
+  modelName: string;
+  modelKey: string;
+  providerKind: AiProviderKind;
+  title: string;
+  visibility: "private" | "project";
+  toolsEnabled: boolean;
+  createdBy: string;
+  createdByName: string | null;
+  archivedAt: string | null;
+  lastMessageAt: string | null;
+  createdAt: string;
+  isOwner: boolean;
+}
+
+export interface ConversationDetail extends Conversation {
+  messageCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  streaming: boolean | null;
+  canPost: boolean;
+}
+
+export type ChatPart =
+  | { type: "text"; text: string }
+  | { type: "tool_call"; id: string; name: string; input: unknown }
+  | { type: "tool_result"; callId: string; name: string; content: string; isError?: boolean };
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant" | "tool";
+  content: string;
+  parts: ChatPart[];
+  status: "streaming" | "completed" | "failed" | "cancelled";
+  stopReason: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  modelName: string | null;
+  providerKind: AiProviderKind | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface ChatAttachment {
+  id: string;
+  messageId: string;
+  fileName: string;
+  mediaType: string;
+  sizeBytes: number;
+}
+
+export interface ChatToolCall {
+  id: string;
+  messageId: string;
+  providerCallId: string;
+  toolName: string;
+  toolId: string | null;
+  executionId: string | null;
+  approvalId: string | null;
+  status: "denied" | "awaiting_approval" | "succeeded" | "failed" | "invalid" | "skipped";
+  decisionCode: string | null;
+  summary: string;
+  arguments: unknown;
+  durationMs: number | null;
+  createdAt: string;
+}
+
+export interface ConversationHistory {
+  messages: ChatMessage[];
+  attachments: ChatAttachment[];
+  toolCalls: ChatToolCall[];
+}
+
+export interface UsageLimit {
+  id: string;
+  projectId: string | null;
+  projectName: string | null;
+  monthlyCostUsd: number;
+  warnPercent: number;
+  updatedAt: string;
+}
+
+export interface UsageSummary {
+  monthStart: string;
+  organisationSpend: number;
+  mySpend: number;
+  projects: { projectId: string; projectName: string; spend: number }[];
+  byModel: {
+    providerKind: AiProviderKind;
+    modelName: string;
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    costUsd: number;
+  }[];
+  limits: UsageLimit[];
+  scope: "organisation" | "projects" | "self";
+  canManageLimits: boolean;
 }

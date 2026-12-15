@@ -5,10 +5,12 @@ import {
   Activity,
   Building2,
   FolderKanban,
+  Gauge,
   LayoutDashboard,
   Plug,
   Settings,
   ShieldCheck,
+  Sparkles,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -18,8 +20,10 @@ const ITEMS = [
   { href: "", label: "Dashboard", icon: LayoutDashboard },
   { href: "/clients", label: "Clients", icon: Building2 },
   { href: "/projects", label: "Projects", icon: FolderKanban },
+  { href: "/ai", label: "AI workspace", icon: Sparkles },
   { href: "/mcp", label: "MCP", icon: Plug },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
+  { href: "/usage", label: "Usage", icon: Gauge },
   { href: "/team", label: "Team", icon: Users },
   { href: "/activity", label: "Activity", icon: Activity },
   { href: "/settings", label: "Settings", icon: Settings },

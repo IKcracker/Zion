@@ -731,6 +731,8 @@ export async function* executeTurn(
   let stopReason: string | null = null;
   let error: { code: string; message: string } | null = null;
   const totals = { input: 0, output: 0, cost: 0 };
+  /** Text streamed in the current round, kept if the round is stopped or fails part-way. */
+  let roundText = "";
 
   yield {
     type: "start",
@@ -759,6 +761,7 @@ export async function* executeTurn(
         tools: turn.toolDefs,
         signal,
       })) {
+        if (event.type === "text") roundText += event.delta;
         if (event.type === "done") response = event.response;
         else if (event.type === "tool_call")
           yield { type: "tool_call", callId: event.id, name: event.name };
@@ -777,6 +780,7 @@ export async function* executeTurn(
         costUsd: totals.cost,
       };
 
+      roundText = "";
       parts.push(...response.parts);
       if (response.native) native.push(...response.native);
       else nativeComplete = false;
@@ -859,6 +863,7 @@ export async function* executeTurn(
             : { code: "INTERNAL_ERROR", message: "The reply failed unexpectedly." };
     }
   }
+  if (roundText) parts.push({ type: "text", text: roundText });
 
   const content = parts
     .filter((p): p is Extract<Part, { type: "text" }> => p.type === "text")

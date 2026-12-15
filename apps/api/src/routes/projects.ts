@@ -1,6 +1,6 @@
 import { isAdminRole, type OrgRole } from "@zion/auth";
 import type { Queryable } from "@zion/database";
-import { forbidden, ok } from "@zion/http";
+import { forbidden, HttpError, ok } from "@zion/http";
 import {
   assignMemberSchema,
   createEnvironmentSchema,
@@ -20,7 +20,7 @@ import { archiveClause, many, one, updateSet } from "../lib/sql";
 const PROJECT_COLUMNS = `p.id, p.organisation_id, p.client_id, p.name, p.code, p.description, p.type,
   p.implementation_scope, p.status, p.health, p.start_date::text as start_date,
   p.target_date::text as target_date, p.manager_id, p.tech_stack, p.ai_instructions, p.business_rules,
-  p.created_by, p.created_at, p.updated_at, p.archived_at`;
+  p.default_ai_model_id, p.created_by, p.created_at, p.updated_at, p.archived_at`;
 const ENV_COLUMNS = `e.id, e.organisation_id, e.project_id, e.name, e.kind, e.description, e.base_url,
   e.restricted, e.production_writes_enabled, e.created_at, e.updated_at`;
 
@@ -161,6 +161,14 @@ export async function projectRoutes(app: FastifyInstance, { db }: ApiDeps) {
       await scoped(request, async (tx) => {
         const { project, role } = await loadProject(tx, id);
         await requireProjectManager(tx, id, role, callerOf(request).userId);
+        if (input.defaultAiModelId) {
+          const model = await one(
+            tx,
+            "select id from public.ai_models where id = $1 and organisation_id = $2 and enabled",
+            [input.defaultAiModelId, project.organisationId],
+          );
+          if (!model) throw new HttpError(400, "BAD_REQUEST", "Choose an enabled AI model.");
+        }
         const { clause, values } = updateSet(
           input,
           [
@@ -177,6 +185,7 @@ export async function projectRoutes(app: FastifyInstance, { db }: ApiDeps) {
             "techStack",
             "aiInstructions",
             "businessRules",
+            "defaultAiModelId",
           ],
           2,
         );

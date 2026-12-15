@@ -90,3 +90,42 @@ export const APPROVAL_TONE: Record<string, Tone> = {
 };
 
 export const formatJson = (value: unknown) => JSON.stringify(value ?? {}, null, 2);
+
+// ── AI workspace (Phase 3) ──────────────────────────────────────
+const usd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 2,
+});
+const usdSmall = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumSignificantDigits: 2,
+});
+/** Dollars, keeping two significant digits for sub-cent amounts (estimates, not invoices). */
+export const formatUsd = (value: number) =>
+  value > 0 && value < 0.01 ? usdSmall.format(value) : usd.format(value);
+export const formatTokens = (value: number) =>
+  value >= 1_000_000
+    ? `${(value / 1_000_000).toFixed(1)}M`
+    : value >= 1_000
+      ? `${(value / 1_000).toFixed(1)}k`
+      : String(value);
+export const PROVIDER_LABEL: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  simulated: "Simulated (development)",
+};
+export const PROVIDER_STATUS_TONE: Record<string, Tone> = {
+  active: "success",
+  draft: "info",
+  disabled: "neutral",
+};
+export const TOOL_CALL_TONE: Record<string, Tone> = {
+  succeeded: "success",
+  awaiting_approval: "warning",
+  denied: "error",
+  failed: "error",
+  invalid: "error",
+  skipped: "neutral",
+};

@@ -19,11 +19,13 @@ import {
   removeProjectMember,
   updateProject,
 } from "@/app/actions";
+import { saveProjectAiContext } from "@/app/ai-actions";
 import { ActionForm } from "@/components/action-form";
 import { EnvironmentCard } from "@/components/environment-card";
 import { MemberAssignments } from "@/components/member-assignments";
 import { Disclosure, ListSkeleton, PageHeader } from "@/components/page";
 import { ProjectFields } from "@/components/project-fields";
+import { getAiModels } from "@/lib/ai";
 import { apiGet } from "@/lib/api";
 import { getWorkspace, orNotFound } from "@/lib/data";
 import { formatDate, HEALTH_TONE, label, statusTone } from "@/lib/format";
@@ -49,10 +51,11 @@ async function ProjectView({ params }: Pick<Props, "params">) {
   );
   const isAdmin = isAdminRole(org.role);
   const canAssign = ["owner", "admin", "manager"].includes(org.role);
-  const [environments, assigned, members] = await Promise.all([
+  const [environments, assigned, members, models] = await Promise.all([
     apiGet<Environment[]>(`/projects/${project.id}/environments`),
     apiGet<AssignedMember[]>(`/projects/${project.id}/members`),
     apiGet<Member[]>(`/organisations/${org.id}/members`),
+    project.viewerCanManage ? getAiModels(org.id) : Promise.resolve([]),
   ]);
   const envMembers = new Map(
     await Promise.all(
@@ -85,7 +88,10 @@ async function ProjectView({ params }: Pick<Props, "params">) {
           </>
         }
         actions={
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            <Link className="mr-2 text-sm text-primary hover:underline" href={`${base}/ai`}>
+              AI workspace →
+            </Link>
             <StatusBadge tone={statusTone(project.status)}>{label(project.status)}</StatusBadge>
             <StatusBadge tone={HEALTH_TONE[project.health]}>{label(project.health)}</StatusBadge>
           </div>
@@ -178,6 +184,71 @@ async function ProjectView({ params }: Pick<Props, "params">) {
           />
         </CardContent>
       </Card>
+
+      {project.viewerCanManage && (
+        <Card>
+          <CardHeader>
+            <CardTitle>AI context</CardTitle>
+            <CardDescription>
+              Given to the AI assistant in this project&apos;s conversations, after the
+              organisation&apos;s instructions. Never sent to conversations in other projects.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ActionForm
+              action={saveProjectAiContext.bind(null, project.id)}
+              submitLabel="Save AI context"
+            >
+              <Field
+                label="Default model"
+                htmlFor="p-ai-model"
+                hint="Pre-selected for new conversations in this project."
+              >
+                <Select
+                  id="p-ai-model"
+                  name="defaultAiModelId"
+                  defaultValue={project.defaultAiModelId ?? ""}
+                >
+                  <option value="">Organisation default</option>
+                  {models
+                    .filter((m) => m.enabled)
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.providerName} · {m.displayName}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+              <Field
+                label="Instructions"
+                htmlFor="p-ai-instructions"
+                hint="How the assistant should work on this project: conventions, tone, priorities."
+              >
+                <Textarea
+                  id="p-ai-instructions"
+                  name="aiInstructions"
+                  rows={4}
+                  maxLength={20_000}
+                  defaultValue={project.aiInstructions}
+                />
+              </Field>
+              <Field
+                label="Business rules"
+                htmlFor="p-ai-rules"
+                hint="Facts and rules the assistant must respect, e.g. approval thresholds."
+              >
+                <Textarea
+                  id="p-ai-rules"
+                  name="businessRules"
+                  rows={4}
+                  maxLength={20_000}
+                  defaultValue={project.businessRules}
+                />
+              </Field>
+            </ActionForm>
+          </CardContent>
+        </Card>
+      )}
 
       {project.viewerCanManage ? (
         <Card>

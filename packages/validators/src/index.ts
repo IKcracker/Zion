@@ -170,6 +170,7 @@ export const updateProjectSchema = z
     techStack: z.array(trimmed(40).min(1)).max(30),
     aiInstructions: trimmed(20000),
     businessRules: trimmed(20000),
+    defaultAiModelId: idSchema.nullable(),
   })
   .partial()
   .refine(datesInOrder, dateOrderIssue);

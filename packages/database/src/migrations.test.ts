@@ -4,9 +4,10 @@ import { createTestDatabase, type TestDatabase } from "./testing";
 
 describe("migrations", () => {
   let test: TestDatabase;
+  // Applying every migration to PGlite takes a few seconds, longer when test files run in parallel.
   beforeAll(async () => {
     test = await createTestDatabase();
-  });
+  }, 60_000);
   afterAll(() => test.close());
 
   it("are well-named and ordered", async () => {
