@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { loadMigrations } from "./index";
+import { enterScope, type Queryable, type ScopedDatabase } from "./scoped";
 
 /**
  * Minimal stand-in for the parts of Supabase that migrations depend on (auth schema, roles,
  * auth.uid()). Lets migrations and RLS policies be exercised in-process with PGlite — no Docker.
+ * auth.uid() matches Supabase: request.jwt.claim.sub, else request.jwt.claims ->> 'sub'.
  * Keep it in step with any Supabase objects referenced by migrations.
  */
 const SUPABASE_STUB = /* sql */ `
@@ -21,16 +24,20 @@ const SUPABASE_STUB = /* sql */ `
     created_at timestamptz not null default now()
   );
   create or replace function auth.uid() returns uuid language sql stable as $$
-    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    select coalesce(
+      nullif(current_setting('request.jwt.claim.sub', true), ''),
+      (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+    )::uuid
   $$;
   grant usage on schema auth to anon, authenticated, service_role;
+  grant execute on function auth.uid() to anon, authenticated, service_role;
 `;
 
-export interface TestDatabase {
+export interface TestDatabase extends ScopedDatabase {
+  /** Superuser connection (bypasses RLS) — for fixtures and assertions only. */
   db: PGlite;
-  /** Run `fn` as the `authenticated` role with auth.uid() = userId (RLS applies). */
-  asUser<T>(userId: string, fn: (db: PGlite) => Promise<T>): Promise<T>;
-  close(): Promise<void>;
+  /** Creates an auth user (and, via trigger, a profile). Returns its id. */
+  createUser(email: string, fullName?: string): Promise<string>;
 }
 
 /** Fresh in-memory Postgres with every migration applied. */
@@ -48,15 +55,24 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   }
   return {
     db,
-    async asUser(userId, fn) {
-      await db.exec(
-        `set role authenticated; select set_config('request.jwt.claim.sub', '${userId.replace(/[^0-9a-f-]/gi, "")}', false);`,
-      );
-      try {
-        return await fn(db);
-      } finally {
-        await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`);
-      }
+    async createUser(email, fullName) {
+      const id = randomUUID();
+      await db.query("insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)", [
+        id,
+        email.toLowerCase(),
+        JSON.stringify(fullName ? { full_name: fullName } : {}),
+      ]);
+      return id;
+    },
+    asUser(caller, fn) {
+      return db.transaction(async (tx) => {
+        const scoped = tx as unknown as Queryable;
+        await enterScope(scoped, caller);
+        return fn(scoped);
+      });
+    },
+    async ping() {
+      await db.query("select 1");
     },
     close: () => db.close(),
   };

@@ -5,6 +5,7 @@ import {
   optionalUrl,
   parseEnv,
   portSchema,
+  z,
 } from "@zion/config";
 
 export const apiEnvSchema = baseServerEnvSchema.extend({
@@ -13,6 +14,13 @@ export const apiEnvSchema = baseServerEnvSchema.extend({
   CORS_ORIGINS: csvSchema("http://localhost:3000"),
   DATABASE_URL: optionalUrl,
   REDIS_URL: optionalUrl,
+  /** Supabase project URL — enables JWKS token verification and the issuer check. */
+  SUPABASE_URL: optionalUrl,
+  /** Legacy HS256 JWT secret (local Supabase). Server-only. */
+  SUPABASE_JWT_SECRET: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.string().min(32).optional(),
+  ),
 });
 
 export type ApiEnv = ReturnType<typeof loadApiEnv>;

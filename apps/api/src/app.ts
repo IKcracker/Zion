@@ -1,14 +1,50 @@
-import { createPool, postgresCheck, type Pool } from "@zion/database";
-import { createServer, ok } from "@zion/http";
+import { createTokenVerifier, TokenError, type TokenVerifier } from "@zion/auth";
+import {
+  createPool,
+  createScopedDatabase,
+  postgresCheck,
+  type ScopedDatabase,
+} from "@zion/database";
+import { createServer, HttpError, ok, unauthenticated } from "@zion/http";
 import { createRedis, redisCheck } from "@zion/queue";
 import type { ApiEnv } from "./env";
+import type { ApiDeps } from "./lib/context";
+import { mapDatabaseError } from "./lib/db-errors";
+import { clientRoutes } from "./routes/clients";
+import { organisationRoutes } from "./routes/organisations";
+import { projectRoutes } from "./routes/projects";
 
-export const API_VERSION = "0.1.0";
+export const API_VERSION = "0.2.0";
 
-/** Builds the REST API. Feature route modules register under /api/v1 as their phase lands. */
-export async function buildApi(env: ApiEnv, options: { logging?: boolean } = {}) {
-  const pool: Pool | undefined = env.DATABASE_URL ? createPool(env.DATABASE_URL) : undefined;
+export interface BuildApiOptions {
+  logging?: boolean;
+  /** Injected in tests (PGlite); otherwise built from DATABASE_URL. */
+  db?: ScopedDatabase;
+  /** Injected in tests; otherwise built from SUPABASE_URL / SUPABASE_JWT_SECRET. */
+  verifyToken?: TokenVerifier;
+}
+
+const notConfigured = (what: string) =>
+  new HttpError(503, "SERVICE_UNAVAILABLE", `${what} is not configured on this server.`, {
+    retryable: true,
+  });
+
+/** Stand-in when DATABASE_URL is unset: data routes answer 503 instead of crashing at boot. */
+const unconfiguredDb: ScopedDatabase = {
+  asUser: () => Promise.reject(notConfigured("The database")),
+  ping: () => Promise.reject(notConfigured("The database")),
+  close: async () => {},
+};
+
+export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
+  const pool = !options.db && env.DATABASE_URL ? createPool(env.DATABASE_URL) : undefined;
+  const db = options.db ?? (pool ? createScopedDatabase(pool) : undefined);
   const redis = env.REDIS_URL ? createRedis(env.REDIS_URL) : undefined;
+  const verifyToken =
+    options.verifyToken ??
+    (env.SUPABASE_URL || env.SUPABASE_JWT_SECRET
+      ? createTokenVerifier({ supabaseUrl: env.SUPABASE_URL, jwtSecret: env.SUPABASE_JWT_SECRET })
+      : undefined);
 
   const app = await createServer({
     service: "api",
@@ -16,8 +52,9 @@ export async function buildApi(env: ApiEnv, options: { logging?: boolean } = {})
     logLevel: env.LOG_LEVEL,
     logging: options.logging,
     corsOrigins: env.CORS_ORIGINS,
+    mapError: mapDatabaseError,
     healthChecks: {
-      database: pool ? postgresCheck(pool) : null,
+      database: pool ? postgresCheck(pool) : db ? () => db.ping() : null,
       redis: redis ? redisCheck(redis) : null,
     },
   });
@@ -32,6 +69,30 @@ export async function buildApi(env: ApiEnv, options: { logging?: boolean } = {})
       v1.get("/", async (request) =>
         ok(request, { name: "zion-api", apiVersion: "v1", version: API_VERSION }),
       );
+
+      // Everything else under /api/v1 requires a verified Supabase access token.
+      await v1.register(async (secured) => {
+        secured.addHook("onRequest", async (request) => {
+          if (!verifyToken) throw notConfigured("Authentication");
+          const header = request.headers.authorization;
+          const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : undefined;
+          if (!token) throw unauthenticated();
+          try {
+            const user = await verifyToken(token);
+            request.caller = { ...user, requestId: request.id };
+          } catch (error) {
+            if (error instanceof TokenError) throw unauthenticated("Invalid or expired session.");
+            throw error;
+          }
+        });
+        const deps: ApiDeps = {
+          db: db ?? unconfiguredDb,
+          verifyToken: verifyToken ?? (async () => Promise.reject(notConfigured("Authentication"))),
+        };
+        await organisationRoutes(secured, deps);
+        await clientRoutes(secured, deps);
+        await projectRoutes(secured, deps);
+      });
     },
     { prefix: "/api/v1" },
   );

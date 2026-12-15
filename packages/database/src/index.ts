@@ -3,6 +3,7 @@ import path from "node:path";
 import pg from "pg";
 
 export type { Pool, PoolClient } from "pg";
+export * from "./scoped";
 
 /** supabase/migrations at the repository root — the single source of schema truth. */
 export const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../../../supabase/migrations");

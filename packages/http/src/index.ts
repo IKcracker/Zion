@@ -22,6 +22,8 @@ export interface CreateServerOptions {
   healthChecks?: Record<string, HealthCheck>;
   healthCheckTimeoutMs?: number;
   bodyLimitBytes?: number;
+  /** Translate domain errors (e.g. database errors) into HttpErrors before default handling. */
+  mapError?: (error: unknown) => HttpError | undefined;
 }
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_.-]{1,128}$/;
@@ -110,7 +112,8 @@ export async function createServer(options: CreateServerOptions): Promise<Fastif
     reply.code(404).send(errorBody(request, "NOT_FOUND", "Route not found."));
   });
 
-  app.setErrorHandler((error: FastifyError | HttpError | ZodError, request, reply) => {
+  app.setErrorHandler((raw: FastifyError | HttpError | ZodError, request, reply) => {
+    const error = (raw instanceof HttpError ? undefined : options.mapError?.(raw)) ?? raw;
     if (error instanceof HttpError) {
       return reply
         .code(error.statusCode)

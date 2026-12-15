@@ -17,6 +17,7 @@ describe("migrations", () => {
 
   it("apply cleanly and install the shared utilities", async () => {
     await test.db.exec(`
+      create schema scratch; set search_path = scratch, public;
       create table t (id int primary key, updated_at timestamptz not null default '2000-01-01');
       create trigger set_updated_at before update on t for each row execute function private.set_updated_at();
       create table log (id int primary key);
@@ -25,9 +26,17 @@ describe("migrations", () => {
       update t set id = 1;
     `);
     const { rows } = await test.db.query<{ y: number }>(
-      "select extract(year from updated_at)::int as y from t",
+      "select extract(year from updated_at)::int as y from scratch.t",
     );
     expect(rows[0]!.y).toBeGreaterThan(2000);
-    await expect(test.db.exec("delete from log")).rejects.toThrow(/append-only/);
+    await expect(test.db.exec("delete from scratch.log")).rejects.toThrow(/append-only/);
+  });
+
+  it("enables RLS on every public table", async () => {
+    const { rows } = await test.db.query<{ relname: string }>(
+      `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity`,
+    );
+    expect(rows).toEqual([]);
   });
 });
