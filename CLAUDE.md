@@ -25,7 +25,9 @@ Do not silently change approved requirements; record proposed decisions in `DECI
 
 ## Commands
 
-- pnpm 12 runs via `npx pnpm@12.29.0` on this machine (a local nvm shim shadows `pnpm`).
+- Use `pnpm` (12.29.0), never `npm install`: npm cannot read pnpm's `node_modules` or `workspace:*`.
+  On this machine pnpm is installed with `npm i -g pnpm@12.29.0` (Node 27 ships no Corepack, so the
+  nvm proxy's `corepack enable` hint does not work). Docker is not installed: no `pnpm db:start`.
 - `pnpm check` = format, lint, typecheck, test, build. Run the narrowest relevant subset while working.
 - `pnpm test` (Vitest, root config) · `pnpm typecheck` · `pnpm lint` · `pnpm build` (turbo).
 - `pnpm db:new <name>` new migration · `pnpm db:check` apply all migrations to PGlite.

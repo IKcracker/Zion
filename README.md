@@ -29,7 +29,8 @@ See [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md).
 
 ## Prerequisites
 
-- Node.js ≥ 22.12 and pnpm 12 (`npm i -g pnpm`, or `npx pnpm@12.29.0 …`)
+- Node.js ≥ 22.12 and pnpm 12 (`npm i -g pnpm@12.29.0`; Node ≥ 25 no longer bundles Corepack).
+  Do not run `npm install` here: npm cannot read pnpm's `node_modules` layout or `workspace:*` links.
 - Docker, for the optional local Supabase stack and Redis
 
 ## Local setup
