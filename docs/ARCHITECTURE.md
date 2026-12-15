@@ -43,10 +43,12 @@ lifetime. It is queued with IDs, not credentials, and resolved and authorised ag
 Phase 1 added `@zion/auth` (token verification, permission matrix, MCP tokens) and
 `@zion/validators` (Zod request schemas). Phase 2 added `@zion/security` (vault, egress guard,
 canonical hashing, redaction, policy engine) and `@zion/mcp` (remote client, classification,
-argument validation, execution service, synthetic server).
+argument validation, execution service, synthetic server). Phase 3 added `@zion/ai` (provider
+interface; Anthropic, OpenAI and simulated adapters; model catalogue; pricing; context engine; turn
+runner).
 
 Planned per blueprint §9, created when their phase starts: `auth`, `validators` (Phase 1); `mcp`,
-`security`, `integrations` (Phase 2); `ai` (Phase 3); `knowledge` (Phase 4); `agents`, `workflows`
+`security`, `integrations` (Phase 2); `knowledge` (Phase 4); `agents`, `workflows`
 (Phase 6); `billing` (Phase 7).
 
 ## Code-sharing model
@@ -88,6 +90,20 @@ web (server action) ─┐
 external MCP client ─┘   → evaluateToolPolicy → rate limit → deny | approval request | call upstream
    via gateway             (credential decrypted server-side, guarded fetch) → redact → log
 approval (human) ──────> decideApproval: lock → re-check version/hash/membership/policy → consume → execute
+```
+
+## AI reply path (Phase 3)
+
+```
+browser ──POST JSON──> web route /api/conversations/:id/messages (same-origin, session → bearer)
+  ──> API POST /conversations/:id/messages ──> prepareTurn (one RLS transaction): conversation owner,
+      ai.chat, model usable, budget, fail stale replies, context (org → client → project → environment
+      → allowed tools), history fitted to the window, save user message + streaming assistant row
+  ──> executeTurn (async generator → SSE): provider.stream ──text/thinking──> client
+      ↳ tool calls → executeTool (@zion/mcp, channel "ai") → policy / approval / upstream → untrusted result
+      ↳ usage row per call; budget re-checked between tool rounds (max 8)
+      ↳ final message saved (text, parts, native replay data, tokens, cost) → done
+Stop ──> POST /conversations/:id/cancel ──> AbortController for that reply (in-process, D-031)
 ```
 
 ## Environments

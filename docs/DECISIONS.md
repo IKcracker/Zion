@@ -181,3 +181,91 @@ Each connection has `rate_limit_per_minute` (default 60). The execution service 
 connection's executions in the last minute (`private.connection_recent_calls`) before calling
 upstream. This needs no Redis on the request path and covers the API and gateway alike. It is
 approximate under heavy concurrency. Move it to Redis if traffic warrants.
+
+## D-023 — AI providers per organisation, with the organisation's own keys · Accepted · 2026-12-15
+
+Owners and admins add Anthropic or OpenAI with their own API key in AI settings. The key is
+encrypted with the Phase 2 vault (AES-256-GCM, context `ai-provider:<org>:<provider>`) into
+`private.ai_provider_secrets`, which no client role can read. It is write-only: admins see only the
+last four characters. A provider becomes active only after a successful test, and replacing the key
+returns it to draft. There is no platform-wide key yet; Phase 7 billing may add one.
+
+## D-024 — Built-in model catalogue with editable prices · Accepted · 2026-12-15
+
+Zion ships a catalogue (`@zion/ai` `catalogue.ts`) and copies it into the organisation's
+`ai_models` when a provider is added. Anthropic: Claude Opus 5.5 (recommended default), Sonnet 5.5,
+Haiku 5.5, Fable 5.2. OpenAI: the models in the installed SDK with published prices. Prices are US
+dollars per million tokens, from Anthropic's model table (as cached 2026-11-03) and OpenAI's pricing
+page (read 2026-12-15, short-context rates; OpenAI context windows are capped at 272K so the short
+rate applies). Admins can edit prices. Models outside the catalogue cannot be added yet, so context
+window, tool support and price are always known. A provider test records which catalogue models the
+key can use.
+
+## D-025 — Anthropic adapter: adaptive thinking, refusal fallback, replay · Accepted · 2026-12-15
+
+The adapter uses the official SDK's streaming Messages API with adaptive thinking (reasoning is not
+displayed; the chat shows "Thinking…"), per-model effort and automatic prompt caching. **Server-side
+refusal fallback is on** for Opus 5.5, Sonnet 5.5 and Fable 5.2 (`fallbacks: "default"`, beta
+`server-side-fallback-2026-07-01`): if a safety classifier declines, Anthropic retries on a fallback
+model, and each billed iteration is recorded as its own usage row. Assistant turns are stored
+verbatim (`ai_messages.native`) and replayed unchanged to the same provider, with
+`prefix_mismatch_behavior: "drop_block"` (beta `thinking-binding-controls-2026-08-01`) so a changed
+history drops old reasoning instead of failing. After a switch to another provider, history is
+replayed as labelled text. `eager_input_streaming` is not used: partial tool inputs are not shown
+and the complete input is validated on the server.
+
+## D-026 — OpenAI adapter uses Chat Completions · Accepted · 2026-12-15
+
+Streaming Chat Completions with function tools and usage in the stream, through the official SDK.
+The base URL is fixed (no custom endpoints), so provider configuration cannot be used to reach
+internal hosts. The Responses API can replace it later without changing the provider interface.
+
+## D-027 — Simulated provider for development and tests · Accepted · 2026-12-15
+
+A deterministic provider with no network calls, offered only when `ZION_ENABLE_SIMULATED_AI=true`
+and `NODE_ENV` is not production. Its replies are fixed, and it understands `/tool <name> <json>`,
+`/tools`, `/slow` and `/fail`. The acceptance tests and the local end-to-end check use it. Real
+provider calls were verified only for the rejected-key path, because no provider keys were
+available.
+
+## D-028 — Conversations are project-scoped and private by default · Accepted · 2026-12-15
+
+A conversation belongs to one project and, optionally, one of its environments. Tools come only from
+that environment's MCP tools. Conversations are visible only to their creator unless shared with the
+project, which gives read-only access. Only the creator can post, switch models, stop, archive or
+delete. Owners and admins see AI usage and cost for the whole organisation, but not the content of
+private conversations.
+
+## D-029 — Conversation tool calls use the MCP execution service · Accepted · 2026-12-15
+
+Every tool call a model makes runs through `executeTool` (channel `ai`) as the person who sent the
+message. It gets the same schema validation, policy engine, approvals, rate limits and execution log
+as the REST API and the gateway. The model is offered only tools the policy would not deny (at most
+64). A call that needs approval returns "awaiting approval" to the model and appears in Approvals.
+The model cannot approve anything. Results are redacted, cut to 20,000 characters and wrapped as
+untrusted data. A reply can make at most 8 rounds of tool calls.
+
+## D-030 — Budgets are monthly cost limits checked before each step · Accepted · 2026-12-15
+
+`usage_limits` holds at most one limit for the organisation and one per project, in US dollars per
+calendar month (UTC). The limit is checked before each message and between tool rounds; once
+reached, new messages get HTTP 402 `BUDGET_EXCEEDED`. A provider call that has already started is
+not interrupted, so spend can exceed a limit by one call. Costs are estimates (tokens × catalogue
+price); the provider's invoice is authoritative. Each call is also bounded by the model's output
+limit, and history is trimmed to fit the context window.
+
+## D-031 — Streaming over SSE; Stop and disconnect cancel; one API instance · Accepted · 2026-12-15
+
+The API streams server-sent events. The browser reaches them through a same-origin Next.js route
+that attaches the user's server-side session (no token in the browser) and refuses cross-site or
+non-JSON requests. Stop calls `/cancel`, and closing the page also cancels; the reply is saved as
+cancelled with the text streamed so far. Running replies are tracked in the API process, so with
+several API instances Stop must reach the instance running the reply. That needs sticky routing or
+Redis pub/sub before scaling out. Replies are capped at 10 minutes, and a reply left "streaming" for
+15 minutes is marked failed.
+
+## D-032 — Text-only attachments in Phase 3 · Accepted · 2026-12-15
+
+A message can carry up to 5 text files (200 KB each, 512 KB in total). They are stored in
+`ai_message_attachments` and sent to the model inline, labelled untrusted. Images, PDFs and file
+storage come with the Phase 4 knowledge engine.

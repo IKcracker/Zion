@@ -37,6 +37,7 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
 | `20261215000000` | `foundation`             | `private` schema (no API exposure); `private.set_updated_at()`, `private.prevent_mutation()` |
 | `20261215000100` | `multitenant_foundation` | Phase 1 tenancy: see below                                                                   |
 | `20261215120000` | `mcp_infrastructure`     | Phase 2 MCP, credentials, approvals: see below                                               |
+| `20261215180000` | `ai_workspace`           | Phase 3 AI providers, models, conversations, usage, limits: see below                        |
 
 ### `multitenant_foundation` (Phase 1)
 
@@ -97,6 +98,38 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
 - **RLS:** on every table; reads follow project + environment visibility; writes need configure or
   approver rights.
 
+### `ai_workspace` (Phase 3)
+
+- **Enums:** `ai_provider_kind` (`anthropic|openai|simulated`), `ai_provider_status`
+  (`draft|active|disabled`), `ai_message_role` (`user|assistant|tool`), `ai_message_status`
+  (`streaming|completed|failed|cancelled`), `ai_tool_call_status`
+  (`denied|awaiting_approval|succeeded|failed|invalid|skipped`), `ai_conversation_visibility`
+  (`private|project`). `mcp_channel` gained `ai`.
+- **Tables:** `ai_providers` (kind, name, status, key hint and key ID, models the key can use, last
+  test), `private.ai_provider_secrets` (AES-GCM envelope; no client grants), `ai_models` (catalogue
+  copy per provider: context window, output limit, tool support, editable USD/MTok prices, enabled,
+  one default per organisation), `ai_conversations` (project, optional environment, model, title,
+  visibility, tools switch, creator, archive time), `ai_messages` (ordered by an identity `seq`;
+  text content, neutral `parts` JSON, verbatim provider `native` text for replay, status, stop
+  reason, error, tokens, cost), `ai_message_attachments` (text only, ≤ 200 KB, SHA-256),
+  `ai_tool_calls` (append-only; links to the MCP tool, execution and approval), `ai_usage`
+  (append-only, one row per provider call or fallback iteration), `usage_limits` (monthly USD per
+  organisation or project, `unique nulls not distinct`).
+- **Columns added:** `organisations.ai_instructions` (organisation-wide instructions) and
+  `projects.default_ai_model_id` (composite FK, so a project can only point at its own
+  organisation's models; cleared if the model is deleted).
+- **Integrity:** at most one `streaming` assistant message per conversation (partial unique
+  index); only streaming messages can change; conversation scope and creator immutable; a
+  conversation can only be created with, or moved to, an enabled model.
+- **Helpers (`private`, `security definer`):** `can_use_ai`, `conversation_row_visible`,
+  `conversation_visible`, `owns_conversation`, `store_ai_provider_secret` (admins; returns the
+  provider to draft), `ai_provider_secret` (admins, or AI users once active), `ai_month_spend`,
+  `ai_org_month_spend`, `ai_month_spend_by_project`.
+- **RLS:** providers, models and limits readable by members, written by owners/admins;
+  conversations, messages, attachments and tool calls follow the conversation (creator, or project
+  members when shared); usage rows visible to their user, owners/admins, and managers of the
+  project; audit rows for provider, model and limit changes.
+
 ## Planned inventory
 
 Tables are created only when their phase starts (blueprint §50). In phase order:
@@ -110,8 +143,9 @@ Tables are created only when their phase starts (blueprint §50). In phase order
   `mcp_tool_versions`, `mcp_tool_policies`, `mcp_connection_grants`, `mcp_executions`,
   `mcp_health_checks`, `external_client_registrations`, `approval_policies`,
   `approval_requests`, `approval_decisions`
-- **Phase 3:** `ai_providers`, `ai_models`, `ai_provider_credentials`, `ai_conversations`,
-  `ai_messages`, `ai_message_attachments`, `ai_tool_calls`, `ai_usage`, `usage_limits`
+- **Phase 3 (created as above; `ai_provider_credentials` is `private.ai_provider_secrets`):**
+  `ai_providers`, `ai_models`, `ai_provider_credentials`, `ai_conversations`, `ai_messages`,
+  `ai_message_attachments`, `ai_tool_calls`, `ai_usage`, `usage_limits`
 - **Phase 4:** `knowledge_collections`, `knowledge_documents`, `knowledge_document_versions`,
   `knowledge_chunks`, `knowledge_embeddings`, `knowledge_sources`, `knowledge_ingestion_jobs`,
   `knowledge_access_rules`, `project_memories`, `architectural_decisions`

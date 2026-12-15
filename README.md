@@ -73,6 +73,23 @@ from the app directory.
    `claude mcp add --transport http zion http://localhost:4100/projects/<projectId>/mcp --header "Authorization: Bearer <token>"`.
    Only approved, enabled tools are listed; writes still wait for approval in Zion.
 
+### AI workspace locally (Phase 3)
+
+1. Run `pnpm exec supabase migration up` on a running stack (or `pnpm db:start`), and keep
+   `ZION_VAULT_KEYS` set: provider keys are encrypted with it.
+2. To try the workspace without a provider account, set `ZION_ENABLE_SIMULATED_AI=true` in `.env`
+   and restart `pnpm dev`. In **AI workspace → AI settings**, add the _Simulated_ provider. Its
+   replies are fixed; type `/tool <namespace>__<tool> {"id":"rec_001"}` to make it call an MCP
+   tool, `/tools` to list the tools it was given, `/slow` for a long reply to stop, `/fail` for a
+   provider error.
+3. For real models, add **Anthropic** or **OpenAI** in AI settings with an API key from the
+   provider's console (for Anthropic: console.anthropic.com → API keys), then **Test**. The key is
+   encrypted on the server and never shown again; the provider becomes active when the test
+   passes. Enable the models you want and pick a default.
+4. Open **AI workspace**, choose a project (and an environment if the assistant should use that
+   environment's approved MCP tools) and start a conversation. Project instructions, business
+   rules and a default model are on the project page; spend and monthly limits are under **Usage**.
+
 Health endpoints: `GET /health` (liveness) and `GET /health/ready` (dependency readiness) on every
 backend service; `GET /health` on the web app. The home page shows live service status.
 

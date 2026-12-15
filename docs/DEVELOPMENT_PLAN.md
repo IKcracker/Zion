@@ -79,10 +79,27 @@ remote MCP server (see IMPLEMENTATION_LOG).
 
 ## Phase 3 — AI Workspace (weeks 10–12) · `feat/ZION-041-ai-workspace`
 
-ZION-041 provider abstraction · 042 OpenAI adapter · 043 Anthropic adapter · 044 provider
-credentials · 045 model catalogue · 046 conversation DB · 047 chat UI · 048 streaming · 049 tools via
-gateway · 050 tool timeline · 051 model switching · 052 history · 053 context engine · 054 usage
-tracking · 055 budget enforcement — all ⬜
+| Issue    | Title                                    | Status |
+| -------- | ---------------------------------------- | ------ |
+| ZION-041 | AI provider abstraction                  | ✅     |
+| ZION-042 | OpenAI adapter                           | ✅     |
+| ZION-043 | Anthropic adapter                        | ✅     |
+| ZION-044 | Provider credentials                     | ✅     |
+| ZION-045 | Model catalogue                          | ✅     |
+| ZION-046 | Conversation database                    | ✅     |
+| ZION-047 | AI chat interface                        | ✅     |
+| ZION-048 | Streaming responses                      | ✅     |
+| ZION-049 | Tool execution through the policy engine | ✅     |
+| ZION-050 | Tool execution timeline                  | ✅     |
+| ZION-051 | Model switching                          | ✅     |
+| ZION-052 | Conversation history                     | ✅     |
+| ZION-053 | Context engine                           | ✅     |
+| ZION-054 | AI usage tracking                        | ✅     |
+| ZION-055 | AI budget enforcement                    | ✅     |
+
+Acceptance (blueprint Prompt 4): all 12 criteria covered by `apps/api/src/phase3.test.ts`
+(simulated provider + synthetic MCP server) and a live check on local Supabase; see the
+implementation log. Live calls to Anthropic/OpenAI were verified only for a rejected key.
 
 ## Phase 4 — Knowledge engine, core MVP complete (weeks 13–15) · `feat/ZION-056-knowledge-engine`
 

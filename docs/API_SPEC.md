@@ -111,13 +111,55 @@ owner/admin, or a manager/developer assigned to the project.
 as `<namespace>__<tool>` plus `zion__get_action_status`. Approval-required calls return the pending
 approval ID instead of executing. 401 carries `WWW-Authenticate: Bearer realm="zion-mcp"`.
 
+### Phase 3 — AI workspace (`/api/v1`, same auth and 404/403 rules)
+
+Provider keys are write-only. "Admin" means owner/admin (`credentials.manage`); "AI users" are
+roles with `ai.chat` (everyone except viewers). Provider failures during a reply are reported in
+the stream (`PROVIDER_AUTH`, `PROVIDER_RATE_LIMITED`, `PROVIDER_UNAVAILABLE`,
+`PROVIDER_TIMEOUT`, `PROVIDER_BAD_REQUEST`, `MODEL_UNAVAILABLE`); an exceeded budget is HTTP 402
+`BUDGET_EXCEEDED`.
+
+| Method   | Path                                                  | Notes                                                                                                                                            |
+| -------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET      | `/ai/providers?organisationId=`                       | Members; key hint and last error for admins only                                                                                                 |
+| POST     | `/ai/providers`                                       | Admin; `{organisationId, kind, name, apiKey?}`; seeds catalogue models; simulated starts active                                                  |
+| PATCH    | `/ai/providers/:id`                                   | Admin; `{name?, status?}`; `active` needs a passing test (409 otherwise)                                                                         |
+| PUT      | `/ai/providers/:id/credential`                        | Admin; `{apiKey}`; encrypted; provider returns to draft                                                                                          |
+| POST     | `/ai/providers/:id/test`                              | Admin; validates the key, records models the key can use, draft → active on success                                                              |
+| DELETE   | `/ai/providers/:id`                                   | Admin; 409 while conversations use its models                                                                                                    |
+| GET      | `/ai/models?organisationId=`                          | Members; adds `available` (offered for the key) and `usable` (enabled, provider active, allowed here)                                            |
+| PATCH    | `/ai/models/:id`                                      | Admin; `{enabled?, isDefault?: true, inputPrice?, outputPrice?, cacheReadPrice?, cacheWritePrice?}`                                              |
+| GET, PUT | `/ai/settings?organisationId=` · `/ai/settings`       | Organisation instructions; PUT needs `members.manage`                                                                                            |
+| GET      | `/conversations?organisationId=&projectId=&archived=` | Conversations visible to the caller (own, plus ones shared with their projects)                                                                  |
+| POST     | `/projects/:id/conversations`                         | AI users with project access; `{environmentId?, modelId?, title?, visibility?, toolsEnabled?}`; model defaults: request → project → organisation |
+| GET      | `/conversations/:id`                                  | Adds totals (messages, tokens, cost), `streaming` and `canPost`                                                                                  |
+| PATCH    | `/conversations/:id`                                  | Creator; `{title?, modelId?, visibility?, environmentId?, toolsEnabled?, archived?}`                                                             |
+| DELETE   | `/conversations/:id`                                  | Creator; 409 while a reply is running                                                                                                            |
+| GET      | `/conversations/:id/messages`                         | `{messages, attachments, toolCalls}` in order                                                                                                    |
+| POST     | `/conversations/:id/messages`                         | Creator; `{text, attachments?}` → `text/event-stream` (below); 409 if a reply is running; 402 over budget                                        |
+| POST     | `/conversations/:id/cancel`                           | Creator; stops the running reply (or closes out an orphaned one) → `{cancelled}`                                                                 |
+| GET      | `/usage?organisationId=&projectId=`                   | Month-to-date spend (organisation, own, per project), by model, limits; scope depends on role                                                    |
+| PUT      | `/usage-limits`                                       | Admin; `{organisationId, projectId?, monthlyCostUsd, warnPercent?}`; upsert per scope                                                            |
+| DELETE   | `/usage-limits/:id`                                   | Admin                                                                                                                                            |
+
+`PATCH /projects/:id` also accepts `defaultAiModelId` (an enabled model of the same organisation,
+or `null`).
+
+**Stream events** (`event: <type>` + `data: <json>`; `: keep-alive` comments every 15 s):
+`start` (message IDs, model), `text` (delta), `thinking`, `notice`, `tool_call` (call ID,
+name), `tool_result` (status `succeeded|awaiting_approval|denied|invalid|failed|skipped`, summary,
+approval and execution IDs), `usage` (running tokens and cost), `done`
+(`completed|failed|cancelled`, error). The reply is saved before `done` is sent.
+
+**Web route:** `POST /api/conversations/:id/messages` on the web app proxies the stream with the
+user's server-side session. It refuses requests whose `Origin` is not the app (403), non-JSON
+bodies (415), bodies over 1 MiB (413) and signed-out callers (401).
+
 ## Planned endpoints
 
 From the blueprint, §54–57:
 
 - **Phase 2 (deferred):** `/integrations/…` (templates and OAuth upstreams, D-021)
-- **Phase 3:** `/ai/providers[/:id/test]`, `/ai/models`, `/projects/:id/conversations`,
-  `/conversations/:id/messages`, `/conversations/:id/cancel`, `/usage`
 - **Phase 4:** `/projects/:id/knowledge`, `/projects/:id/knowledge/documents`,
   `/knowledge/documents/:id[/reindex]`, `/projects/:id/knowledge/search`
 - **Phase 5–7:** tickets, investigations, response drafts, webhooks, agents, agent runs, workflows,

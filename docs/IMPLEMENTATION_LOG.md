@@ -327,3 +327,144 @@ Bugs found and fixed while testing:
 
 Phase 3 — `feat/ZION-041-ai-workspace`: provider abstraction, the OpenAI and Anthropic adapters,
 project-scoped conversations, streaming chat, and tool calls through this policy engine.
+
+## Phase 3 — AI workspace · ZION-041 to ZION-055 · 2026-12-15
+
+Branch `feat/ZION-041-ai-workspace`. Members can now hold project-scoped conversations with
+Anthropic or OpenAI models, using their organisation's own API keys. Replies stream, and the
+assistant can use the project environment's approved MCP tools through the same policy engine and
+approvals as Phase 2. Usage is costed and capped by monthly budgets.
+
+### What was built
+
+- **`@zion/ai` (ZION-041–043, 045, 053):**
+  - provider interface (`listModels`, `generate`, `stream`, `validateConnection`,
+    `getCapabilities`)
+  - Anthropic adapter: adaptive thinking, effort, prompt caching, server-side refusal fallback,
+    verbatim replay with `drop_block` (D-025)
+  - OpenAI adapter: Chat Completions with function tools (D-026)
+  - deterministic simulated provider for development and tests (D-027)
+  - built-in catalogue with prices; cost estimation; safe error mapping
+  - context engine: stable safety rules, then organisation, client, project, business rules,
+    environment and tools; history fitted to the context window
+  - turn runner (`prepareTurn`, `executeTurn`): streaming, up to 8 tool rounds, budget re-checks,
+    usage rows, cancellation; stopped replies keep the text streamed so far
+- **Database (ZION-044, 046, 054, 055):** migration `ai_workspace` (below).
+- **API (ZION-044–055):** providers (write-only keys, test, enable/disable), models (enable,
+  default, prices), organisation instructions, conversations (create, rename, share, switch model,
+  archive, delete), SSE message streaming, cancel, usage and monthly limits. `PATCH /projects/:id`
+  accepts `defaultAiModelId`.
+- **Tools (ZION-049):** model tool calls run through `executeTool` (channel `ai`) as the human user:
+  validation, policy, approvals, rate limits and the execution log all apply (D-029).
+- **Web (ZION-047, 048, 050–052, 054):**
+  - **AI workspace:** conversation list (active/archived, shared) and a new-conversation form
+    (project, optional environment for tools, model, sharing)
+  - **Chat:** streamed replies with a thinking indicator, Stop, text attachments, model picker,
+    sharing and tools switches, rename/archive/delete, and a tool timeline with status, summary,
+    arguments and a link to Approvals for held calls; Markdown without raw HTML or remote images
+  - **AI settings:** providers, key replacement, test, models with prices and default,
+    organisation instructions
+  - **Usage:** month-to-date spend, budget meters, spend by model and project, limit management
+  - **Project page:** AI context card (default model, instructions, business rules)
+  - same-origin streaming route that forwards the server-side session (D-031)
+  - navigation entries **AI workspace** and **Usage**
+
+### Database changes
+
+Migration `20261215180000_ai_workspace.sql`:
+
+- **Tables:** `ai_providers`, `private.ai_provider_secrets`, `ai_models`, `ai_conversations`,
+  `ai_messages`, `ai_message_attachments`, `ai_tool_calls`, `ai_usage`, `usage_limits`.
+- **Columns:** `organisations.ai_instructions`, `projects.default_ai_model_id`.
+- **Enum:** `mcp_channel` gained `ai`.
+- **Rules:** RLS on every table; integrity triggers; append-only usage and tool-call rows; audit
+  triggers on providers, models and limits.
+
+Applied to local Supabase with `supabase migration up`. Details are in
+[DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+
+### Security considerations
+
+See "Added in Phase 3" in [SECURITY.md](SECURITY.md). In short:
+
+- Provider keys are encrypted and write-only.
+- Provider endpoints are fixed.
+- Conversations are private by default and confined to one project.
+- Every model tool call goes through the policy engine as the user, and the model never approves.
+- Tool results and attachments are wrapped as untrusted data.
+- Model output renders without HTML or remote images.
+- The browser never holds an API token; the streaming route refuses cross-site requests.
+- Budgets, timeouts and tool-round limits bound cost and runtime.
+
+### Commands and actual results
+
+Test types:
+
+- **Mock tests** use the deterministic simulated provider, a recording provider and the synthetic
+  MCP server. They make no AI provider calls.
+- **Live checks** ran against the local stack: real Supabase Auth, the API, the web app and Postgres.
+
+| Command                                       | Type | Result                                                                                |
+| --------------------------------------------- | ---- | ------------------------------------------------------------------------------------- |
+| `pnpm test`                                   | mock | 10 files, 32 tests passed                                                             |
+| `pnpm vitest run apps/api/src/phase3.test.ts` | mock | 5/5 acceptance tests (criteria below)                                                 |
+| `pnpm db:check`                               | mock | 3/3 (all four migrations apply on PGlite)                                             |
+| `CI=true turbo run lint typecheck`            | —    | 32/32 tasks passed                                                                    |
+| `next build` (apps/web)                       | —    | Passed; the new routes are partially prerendered or dynamic                           |
+| `supabase migration up` (local stack)         | live | Migration applied                                                                     |
+| End-to-end script against local stack         | live | 17/17 passed (real sign-ins, web streaming route, API, PostgREST, pages)              |
+| Same script: Anthropic test with a fake key   | live | Real call to Anthropic; rejected key mapped to a clear message, provider stayed draft |
+
+Acceptance criteria (Prompt 4):
+
+| Criterion                                  | Evidence                                                                                                                                  |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Configure AI provider                      | Key not echoed, ciphertext lacks plaintext, secrets table denied (SQL and PostgREST); activation needs a passing test; developers 403     |
+| Create authorised project conversation     | Developer 201; viewer 403; other tenant 404                                                                                               |
+| Stream responses                           | Several `text` events then `done: completed`, through the API and through the web route                                                   |
+| Persist history across refresh             | Messages and attachments read back from the database; conversation page renders them                                                      |
+| Switch models retaining authorised context | After switching to a second provider, the new model receives the user/assistant/user history                                              |
+| Permitted tools execute                    | `get_record` succeeded; upstream called once; the result reached the model wrapped as untrusted                                           |
+| Unauthorised tools rejected                | Only allowed tools offered; write held for approval (upstream not called); delete and unreviewed tools denied; invalid arguments rejected |
+| Tool activity visible                      | Five tool-call rows with statuses; MCP execution log shows channel `ai`; chat timeline renders them                                       |
+| Cancellation                               | `/slow` + Stop over real HTTP → `done: cancelled`; message saved as cancelled                                                             |
+| Budgets enforced                           | Over the limit → 402 `BUDGET_EXCEEDED` (API and web route); only admins set limits; usage rows append-only                                |
+| Controlled provider errors                 | Simulated failure → `failed` with `PROVIDER_UNAVAILABLE`; live rejected key → safe message                                                |
+| No cross-project information to models     | Project B conversation: its business rule present, project A's absent; no A tools; no A messages                                          |
+
+Bugs found and fixed while testing:
+
+- Two SQL function delimiters (`$$`) were corrupted to `$` by a string replacement while I was
+  writing the migration. The migration test caught it.
+- A stopped or failed reply dropped the text already shown. It now keeps it.
+- `projects.default_ai_model_id` had no way to be set, and the web app had no editor for the
+  Phase 1 project AI instructions and business rules. I added both (AI context card).
+- The migration test setup used the default 10-second timeout and failed once under parallel load.
+  It now uses 60 seconds, like the other PGlite tests.
+
+### Known limitations
+
+- **No live model replies tested.** No Anthropic or OpenAI keys were available, so only the
+  rejected-key path ran against a real provider. The adapters compile against the official SDK
+  types, but streaming, tool use, refusal fallback and caching against real models are untested.
+- **Refusal fallback is on by default** for Claude Opus 5.5, Sonnet 5.5 and Fable 5.2 (D-025). A
+  refused request is retried on a fallback model and billed as its own usage row.
+- **Approved calls do not return to the conversation.** When an approver approves a held tool call,
+  it runs (the Phase 2 flow), but its result is not posted back into the conversation. Read it in
+  Approvals, or ask the assistant again.
+- **Leaving the page stops the reply** (D-031). Replies do not continue in the background.
+- **Stop needs a single API instance:** running replies are tracked in-process (D-031).
+- **Attachments are text only** (D-032).
+- **Cost estimates are approximate:** they use catalogue prices and ignore long-context surcharges
+  (for example, Claude Haiku 5.5 prompts over 100K tokens). A budget can be exceeded by one call.
+- **The model catalogue is built in.** New provider models need a code update.
+- **Reasoning is not displayed** (thinking display omitted). Conversation titles are not generated
+  automatically.
+- **No budget notifications:** a budget warning shows only on the Usage page (notifications are
+  Phase 6).
+- **CI:** the branch has not been through CI.
+
+### Next task
+
+Phase 4 — `feat/ZION-056-knowledge-engine`: knowledge collections, document ingestion, chunking and
+embeddings, project-scoped retrieval with citations in conversations, and file attachments.

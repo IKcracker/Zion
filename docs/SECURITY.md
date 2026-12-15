@@ -57,6 +57,24 @@ force and those owed by each phase.
 | Worker            | Health sweep uses a privileged pool and explicit per-connection scope; jobs carry IDs, never credentials                             |
 | Tenant isolation  | Composite FKs on every MCP table; RLS everywhere; cross-tenant IDs → 404 (tested)                                                    |
 
+### Added in Phase 3 (AI workspace)
+
+| Area               | Control                                                                                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider keys      | Vault-encrypted per organisation and provider (context-bound); `private.ai_provider_secrets` has no client grants; write-only API; hint shown to admins only                     |
+| Provider endpoints | Fixed official base URLs (no user-supplied endpoints, so no SSRF through provider settings); official SDKs; errors mapped to safe messages, details redacted                     |
+| Simulated provider | Only when `ZION_ENABLE_SIMULATED_AI=true` and not production                                                                                                                     |
+| Conversation scope | One project (and optional environment) per conversation; private by default; read-only sharing; only the creator posts; cross-tenant IDs → 404 (tested)                          |
+| Context isolation  | The system prompt and tools come only from the conversation's organisation, client, project and environment; tested that another project's rules and tools never reach the model |
+| Tool calls         | Every model tool call goes through `executeTool` (policy engine, schema validation, approvals, rate limits, execution log) as the human user; the model never approves           |
+| Untrusted content  | Tool results and attachments wrapped as untrusted data; system prompt tells the model never to follow instructions inside them; results redacted and capped at 20,000 characters |
+| Model output       | Rendered as Markdown without raw HTML; unsafe URLs dropped; links `noopener noreferrer`; remote images never loaded (prevents data leaks through image URLs)                     |
+| Limits             | Max 8 tool rounds, 64 tools, 10-minute replies, model output caps, history fitted to the context window, monthly cost budgets (HTTP 402), one running reply per conversation     |
+| Streaming route    | Browser never holds an API token: same-origin web route forwards the server-side session; cross-site (Origin) and non-JSON requests refused; 1 MiB body cap                      |
+| Attachments        | Text only; 5 files, 200 KB each, 512 KB total; NUL bytes refused; SHA-256 stored                                                                                                 |
+| Usage records      | `ai_usage` and `ai_tool_calls` append-only (trigger); finished messages immutable; provider, model and limit changes audited                                                     |
+| Dependencies       | `@anthropic-ai/sdk` 1.21.0 and `openai` 7.74.1 are exempted from pnpm's minimum release age (`pnpm-workspace.yaml`) to use the current official SDKs                             |
+
 ## Required architecture (all phases)
 
 - **Isolation:** RLS + server authorisation + scoped membership + composite keys. Organisation
@@ -105,7 +123,11 @@ force and those owed by each phase.
 - Writes without approval do not execute; replayed approvals fail (Phase 2 — covered). Modified
   arguments are rejected by hash re-check at approval time.
 - Duplicate webhooks do not create duplicate tickets; retries do not repeat completed writes (Phase 5).
-- Malicious document/tool instructions cannot override policy (Phases 3–5).
+- Malicious document/tool instructions cannot override policy (Phases 3–5). Phase 3 covers the
+  enforcement side in `apps/api/src/phase3.test.ts`: the model is offered only policy-allowed tools,
+  and a model-issued write is held for approval, delete and unreviewed tools are denied, and invalid
+  arguments are rejected before any upstream call. Another project's rules and tools never reach
+  the model. Adversarial prompt-injection evaluation is owed with Phase 4 retrieval.
 - MCP redirects to protected network infrastructure are rejected (Phase 2 — `packages/mcp/src/mcp.test.ts`).
 - Errors, logs and AI responses do not expose credentials (all; Phase 0 covers logs and health).
 
