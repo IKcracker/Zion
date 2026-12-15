@@ -1,41 +1,33 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
 # dependencies
-/node_modules
-/.pnp
+node_modules/
+.pnp
 .pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+
+# build output
+dist/
+.next/
+out/
+build/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
 
 # testing
-/coverage
+coverage/
+test-results/
+playwright-report/
 
-# next.js
-/.next/
-/out/
+# env files — never commit secrets; .env.example is the only tracked template
+.env
+.env.*
+!.env.example
 
-# production
-/build
+# supabase local state
+supabase/.branches/
+supabase/.temp/
 
 # misc
 .DS_Store
 *.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# env files (can opt-in for committing if needed)
-.env*
-
-# vercel
+*.log
 .vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts

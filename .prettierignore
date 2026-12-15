@@ -1,0 +1,10 @@
+node_modules
+dist
+.next
+.turbo
+coverage
+pnpm-lock.yaml
+supabase/.temp
+apps/web/next-env.d.ts
+AGENTS.md
+apps/web/AGENTS.md
