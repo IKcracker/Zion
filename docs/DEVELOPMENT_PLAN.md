@@ -103,9 +103,26 @@ implementation log. Live calls to Anthropic/OpenAI were verified only for a reje
 
 ## Phase 4 — Knowledge engine, core MVP complete (weeks 13–15) · `feat/ZION-056-knowledge-engine`
 
-ZION-056 collections · 057 upload · 058 async extraction · 059 chunking · 060 embeddings · 061 vector
-retrieval · 062 tenant-filtered search · 063 citations · 064 versioning · 065 reindex/deletion · 066
-project memory · 067 ADRs · 068 retrieval testing — all ⬜
+| Issue    | Title                           | Status |
+| -------- | ------------------------------- | ------ |
+| ZION-056 | Knowledge collections           | ✅     |
+| ZION-057 | Document upload                 | ✅     |
+| ZION-058 | Asynchronous text extraction    | ✅     |
+| ZION-059 | Document chunking               | ✅     |
+| ZION-060 | Embedding generation            | ✅     |
+| ZION-061 | Vector retrieval                | ✅     |
+| ZION-062 | Tenant-filtered semantic search | ✅     |
+| ZION-063 | Knowledge citations             | ✅     |
+| ZION-064 | Document versioning             | ✅     |
+| ZION-065 | Re-indexing and deletion        | ✅     |
+| ZION-066 | Project memory                  | ✅     |
+| ZION-067 | Architectural decision records  | ✅     |
+| ZION-068 | Context retrieval testing       | ✅     |
+
+Acceptance (blueprint Prompt 5): authorised retrieval with citations, deletion and cross-project
+isolation are covered by `apps/api/src/phase4.test.ts` and by the live MVP journey on local
+Supabase (33/33); see the implementation log and `docs/MVP_READINESS.md`. Real OpenAI embeddings
+were not called (no key); the simulated embedder was used.
 
 ## Phase 5 — Support and debugging (weeks 16–20)
 

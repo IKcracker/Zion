@@ -90,6 +90,25 @@ from the app directory.
    environment's approved MCP tools) and start a conversation. Project instructions, business
    rules and a default model are on the project page; spend and monthly limits are under **Usage**.
 
+### Knowledge locally (Phase 4)
+
+1. Apply the new migration (`pnpm exec supabase migration up`). Keep the worker running (`pnpm dev`
+   starts it): uploads are indexed by the worker through Redis, and a document stays _Queued_
+   until it runs.
+2. Embeddings need an active **OpenAI** provider in AI settings (`text-embedding-3-small`).
+   Anthropic has no embeddings API. Without OpenAI, set `ZION_ENABLE_SIMULATED_AI=true` (read by the
+   API and the worker) and add the _Simulated_ provider: it uses a deterministic offline embedder,
+   which is good enough for keyword-like matches in development. With neither, search falls back to
+   keywords only.
+3. Open **Knowledge**, create a collection (shared, client or project), and upload PDF, DOCX,
+   Markdown or text files up to 10 MB, or write an article. The document page shows indexing
+   progress, versions and chunk previews.
+4. On a project, **Knowledge →** has project search, project memory (facts someone else verifies)
+   and architectural decisions. Conversations with _Project knowledge_ switched on answer from the
+   documents and cite them as `[1]`, `[2]`, with the sources listed under your message.
+5. For the whole MVP journey (documents plus an MCP read in one answer), also run
+   `pnpm mcp:synthetic` and connect it as in the MCP section above.
+
 Health endpoints: `GET /health` (liveness) and `GET /health/ready` (dependency readiness) on every
 backend service; `GET /health` on the web app. The home page shows live service status.
 

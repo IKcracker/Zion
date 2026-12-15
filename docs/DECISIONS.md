@@ -269,3 +269,92 @@ Redis pub/sub before scaling out. Replies are capped at 10 minutes, and a reply 
 A message can carry up to 5 text files (200 KB each, 512 KB in total). They are stored in
 `ai_message_attachments` and sent to the model inline, labelled untrusted. Images, PDFs and file
 storage come with the Phase 4 knowledge engine.
+
+## D-033 — Knowledge access follows collection scope · Accepted · 2026-12-15
+
+A collection is shared with the organisation, belongs to one client, or belongs to one project.
+Readers: every active member (shared); anyone who can open the client or any of its projects
+(client); anyone who can open the project (project). Writers: owners and admins (shared); managers
+with access to the client (client); project managers, meaning owners, admins, managers with access
+and developers assigned to the project (project). RLS enforces this on every knowledge table. For
+retrieval, candidates are also narrowed to the collections that apply to the conversation's project
+(shared + its client + itself) before anything is ranked. So an owner who can see two clients still
+never gets client B text in a project A conversation. The blueprint's `knowledge_access_rules`
+(per-document rules) and `knowledge_sources` (external syncs) are deferred. The collection is the
+access boundary in the MVP.
+
+## D-034 — Original files are stored in Postgres, privately · Accepted · 2026-12-15
+
+Uploaded originals (up to 10 MB) live in `private.knowledge_files` (bytea, service role only). The
+web app and PostgREST cannot read them. Text of articles and Markdown/text uploads is readable
+through a scoped function so an article can be edited, but binary originals are never returned.
+Keeping them in the database means one transactional store, deletion by cascade and no second
+access model. Before files grow large or numerous, move them to Supabase Storage with private
+buckets.
+
+## D-035 — Embeddings from the organisation's OpenAI provider · Accepted · 2026-12-15
+
+Anthropic has no embeddings API. Vector search uses the organisation's active OpenAI provider with
+`text-embedding-3-small` (1536 dimensions, $0.02 per million tokens, pricing checked 2026-12-15), or
+the deterministic simulated embedder in development. Without either, documents are indexed and
+searched by keywords only, and the UI says so. Embedding spend is recorded in `ai_usage` with
+`purpose = 'embedding'` and counts toward budgets. Ingestion skips embeddings when the organisation's
+monthly limit is used up. Changing the embedder needs a re-index, because vectors are only compared
+within one model.
+
+## D-036 — Hybrid retrieval with reciprocal rank fusion · Accepted · 2026-12-15
+
+Search combines Postgres full-text search (any significant term, `ts_rank_cd`) with pgvector cosine
+similarity above a per-model threshold (0.25 OpenAI, 0.15 simulated), fused by reciprocal rank
+(k = 60). Full-text keeps exact identifiers (error codes, ticket numbers) findable, and vectors
+catch paraphrases. The vector scan is exact and filtered by collection (no HNSW index yet), which is
+correct for MVP volumes. Add an index when a project reaches roughly 100,000 sections.
+
+## D-037 — Ingestion runs in the worker; extraction is bounded · Accepted · 2026-12-15
+
+The API validates and stores an upload, then queues `knowledge.ingest` on `knowledge-ingestion`.
+The worker extracts, chunks, embeds and stores with a privileged connection, scoping every
+statement to the job's own organisation and records.
+
+- **Validation:** type comes from the extension and must match the content (PDF signature, DOCX ZIP
+  signature, strict UTF-8 without NUL bytes). `.docm` and other types are refused.
+- **Extraction:** pdf.js 6.5 (legacy build, no XFA, no font loading, ≤ 500 pages). DOCX is read as
+  XML from `word/document.xml` (≤ 40 MB uncompressed, ≤ 200× ratio). Output is capped at 2 million
+  characters. There is no OCR and no malware scanning: files are only parsed, never executed or
+  served back.
+- **Retries:** three attempts with backoff. File problems fail at once. On the last attempt an
+  embedding failure falls back to keyword-only indexing.
+- **Stuck jobs:** a sweep every 2 minutes re-queues jobs left queued (for example when Redis was
+  down at upload time).
+
+## D-038 — Versions replace the index atomically · Accepted · 2026-12-15
+
+Version numbers are assigned by a trigger. Only a document's current version is searchable. When a
+newer version finishes indexing, one transaction does all of the following:
+
+- writes the new version's sections and vectors
+- makes it current
+- deletes every other version's sections and vectors
+- marks older versions superseded
+
+If a new version fails, the previous version stays searchable. Deleting a document or collection
+removes its originals, versions, sections and vectors by cascade.
+
+## D-039 — Citations reference the index; replay re-reads it · Accepted · 2026-12-15
+
+Up to 6 sections (12,000 characters) are retrieved for each user message. They are placed before the
+user's text in an untrusted `<knowledge_sources>` block, numbered for [n] citations. The system
+prompt stays unchanged across turns and remains cacheable. `ai_message_sources` stores references
+(section, document, version number, score), not the text. When a conversation is replayed, sources
+are read again under RLS. A deleted, replaced or no-longer-visible source becomes "[source no
+longer available]", so removed text never reaches the model again. Knowledge can be turned off per
+conversation.
+
+## D-040 — Project memory needs a second person; decisions are ADRs · Accepted · 2026-12-15
+
+Anyone who can use AI may propose a fact, by hand or from an assistant reply ("Save a fact as
+project memory"). A project manager or admin other than the proposer verifies or rejects it;
+owners and admins may verify their own. Editing a fact sends it back to "proposed", with a new
+version number. Only verified facts (≤ 50) and accepted ADRs (≤ 30, decision text ≤ 600 characters)
+enter the system prompt. Proposals never do. The assistant cannot propose memory by itself: there
+is no tool for it. AI-initiated proposals arrive with agents in Phase 6.

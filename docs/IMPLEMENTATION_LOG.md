@@ -468,3 +468,146 @@ Bugs found and fixed while testing:
 
 Phase 4 — `feat/ZION-056-knowledge-engine`: knowledge collections, document ingestion, chunking and
 embeddings, project-scoped retrieval with citations in conversations, and file attachments.
+
+## Phase 4 — Knowledge engine · ZION-056 to ZION-068 · 2026-12-15
+
+Branch `feat/ZION-056-knowledge-engine`. Teams can now keep documentation in Zion, shared across the
+organisation or scoped to a client or project. The worker indexes it for keyword and meaning-based
+search. Conversations answer from it with numbered citations, using only documents the person and
+the project are allowed to see. This completes the core MVP (blueprint Prompt 5); the readiness
+report is [MVP_READINESS.md](MVP_READINESS.md).
+
+### What was built
+
+- **`@zion/knowledge` (ZION-057–063):**
+  - file intake: 10 MB limit; PDF, DOCX, Markdown and plain text, detected by extension and magic
+    bytes; strict UTF-8
+  - extraction: pdf.js for PDFs (page numbers kept), DOCX paragraphs, headings and tables from the
+    document XML (bounded unzip), fence-aware Markdown headings; a scanned PDF with no text fails
+    with a clear "needs OCR" message
+  - chunking: about 2,800 characters with 250 characters of overlap, carrying the heading path
+    (`Billing › Refunds`) and page
+  - hybrid retrieval in one SQL statement: candidate collections first (organisation shared + the
+    project's client + the project, filtered by what the caller can read), then full-text and
+    vector rankings fused with reciprocal rank fusion (D-036)
+  - source formatting for the model: an untrusted `<knowledge_sources>` block with `[n]` labels
+  - the ingestion job: extract → chunk → embed in batches → replace the index in one transaction,
+    with progress and stage on the job row (D-037, D-038)
+- **`@zion/ai` (ZION-060, 063, 066, 067):** OpenAI `text-embedding-3-small` embedder through the
+  organisation's encrypted key, and a deterministic simulated embedder for development (D-035).
+  Each user message retrieves up to six excerpts, stores them as citations and streams a `sources`
+  event. Verified project memory and accepted decisions join the system prompt as project facts.
+  The simulated model now answers with a citation of the first source.
+- **Database (ZION-056–067):** migration `knowledge_engine` (below), with pgvector.
+- **API (ZION-056–067):** collections, document upload (file or Markdown article), versions,
+  re-indexing, deletion, project knowledge overview and search, project memory (propose, edit,
+  verify, reject, delete), architectural decisions; `knowledgeEnabled` on conversations; `sources`
+  in message history.
+- **Worker (ZION-058, 060):** `knowledge.ingest` on the `knowledge-ingestion` queue and a 2-minute
+  sweep that requeues jobs left queued.
+- **Web (ZION-056, 057, 063–067):**
+  - **Knowledge:** collections by scope, create/rename/delete
+  - **Collection:** documents with indexing state (auto-refresh while indexing), upload a file or
+    write an article
+  - **Document:** versions, ingestion jobs with stage and progress, chunk previews, new version,
+    re-index, delete, article text
+  - **Project knowledge:** collections that apply, search with scores and pages, project memory
+    with review, architectural decisions (`ADR-n`)
+  - **Chat:** sources listed under each message (unavailable ones marked), a _Project knowledge_
+    switch, and _Save a fact as project memory_
+  - navigation entry **Knowledge**; upload limits raised to 11 MB for Server Actions and the proxy
+- **Tests (ZION-068):** `packages/knowledge/src/knowledge.test.ts` and
+  `apps/api/src/phase4.test.ts`. The PGlite harness now loads pgvector.
+
+### Database changes
+
+Migration `20261216090000_knowledge_engine.sql`:
+
+- **Extension:** `vector` (pgvector) in the `extensions` schema.
+- **Tables:** `knowledge_collections`, `knowledge_documents`, `knowledge_document_versions`,
+  `private.knowledge_files`, `knowledge_chunks`, `knowledge_embeddings`,
+  `knowledge_ingestion_jobs`, `ai_message_sources`, `project_memories`, `architectural_decisions`.
+- **Columns:** `ai_conversations.knowledge_enabled`; `ai_usage.purpose` added and
+  `ai_usage.project_id` made nullable (embedding costs).
+- **Rules:** RLS on every table; column grants so only the worker writes indexing state; version,
+  memory and decision triggers; audit triggers.
+
+Applied to local Supabase with `supabase migration up` (real Postgres with pgvector 0.8.2). Details
+are in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+
+### Security considerations
+
+See "Added in Phase 4" in [SECURITY.md](SECURITY.md). In short:
+
+- Retrieval is filtered by access before ranking, so another project's or client's text never
+  becomes a candidate.
+- Chunks, vectors and original files are protected by RLS or kept in the private schema; only the
+  worker writes the index.
+- Uploads are type-checked by content, size-capped, and parsed with bounded extractors.
+- Retrieved text is untrusted data for the model.
+- Citations are re-checked under RLS every time they are shown.
+- Project facts need a second person's verification before the model sees them.
+
+### Commands and actual results
+
+Test types:
+
+- **Mock tests** use PGlite with pgvector, the simulated embedder and the simulated model. They
+  make no provider calls.
+- **Live checks** ran against the local stack: real Supabase Auth, Postgres with pgvector, the API,
+  the worker through Redis, the web app and the synthetic MCP server.
+
+| Command                                       | Type | Result                                                  |
+| --------------------------------------------- | ---- | ------------------------------------------------------- |
+| `pnpm vitest run`                             | mock | 12 files, 41 tests passed                               |
+| `pnpm vitest run packages/knowledge`          | mock | 4/4 (type detection, extraction, chunking, formatting)  |
+| `pnpm vitest run apps/api/src/phase4.test.ts` | mock | 5/5 acceptance tests (criteria below)                   |
+| `pnpm db:check`                               | mock | 3/3 (all five migrations apply on PGlite with pgvector) |
+| `CI=true turbo run lint typecheck`            | —    | 34/34 tasks passed                                      |
+| `next build` (apps/web)                       | —    | Passed, including the four knowledge routes             |
+| `supabase migration up` (local stack)         | live | Migration applied                                       |
+| MVP journey script against the local stack    | live | 33/33 passed                                            |
+
+Acceptance criteria (Prompt 5):
+
+| Criterion                        | Evidence                                                                                                                                                                                                              |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accurate authorised retrieval    | Hybrid search ranks the refund runbook first with its page (mock and live); the worker indexed a real two-page PDF with pdf.js and pgvector                                                                           |
+| Citations                        | Sources streamed before the answer; the reply cites `[1]`; citations stored and shown under the message; the model received them as untrusted                                                                         |
+| Deletion removes searchable data | Deleting a document removes chunks and vectors; it no longer appears in search; earlier citations show as unavailable. A new version replaces the old index (old text no longer searchable)                           |
+| Cross-project retrieval fails    | Project A search never returns client B text, even for the owner; a developer without project B gets 404; another tenant gets 404; PostgREST shows no client B chunks; client B text never reached the model or reply |
+| MVP journey (Prompt 5)           | Register → organisation → clients and projects → AI provider → MCP connection → upload → question → authorised MCP read through the policy engine → grounded reply citing the document and the tool result (live)     |
+| Project memory and decisions     | Proposer cannot verify their own fact (403); only verified memory and accepted decisions reach the prompt                                                                                                             |
+
+Bugs found and fixed while testing:
+
+- Two policies compared `uuid = uuid[]`: `any ((select …))` needed an explicit `::uuid[]` cast.
+- `knowledge_file_text` referenced a table alias it never joined.
+- Search returned 403 under the PGlite harness because it lacked Supabase's
+  `grant usage on schema extensions`; the harness now matches Supabase.
+- The simulated model echoed the raw knowledge block; it now answers with a citation.
+- The project knowledge page used a field that does not exist (`me.id` → `me.profile.id`).
+
+### Known limitations
+
+- **No real OpenAI embeddings tested** (no key). The live run used the simulated embedder; the
+  OpenAI path compiles against the official SDK types only.
+- **No OCR and no malware scanning.** Scanned PDFs fail with a clear message.
+- **A section that spans PDF pages cites its first page.**
+- **Exact vector search** (no HNSW index). Fine for MVP volumes; add an index when collections grow.
+- **Original files live in Postgres** (D-034). Move to object storage before large volumes.
+- **Embedding the question happens inside the request transaction** (15-second timeout, then
+  keyword-only with a notice).
+- **Viewers get keyword-only project search** (they cannot use AI, so no embedding is billed).
+- **Chat attachments are still text only.** PDFs and DOCX go through Knowledge instead.
+- **The assistant cannot propose memory itself**; people save facts from chat.
+- **Deferred blueprint tables:** `knowledge_access_rules` (per-document rules beyond scope) and
+  `knowledge_sources` (external sync sources).
+- **A missing collection page responds 200** with a "not found" message, because the page streams.
+- **CI:** the branch has not been through CI.
+
+### Next task
+
+A security and functional review of the MVP, as Prompt 5 requires before autonomous work (checklist
+in [MVP_READINESS.md](MVP_READINESS.md)). Then Phase 5 — `feat/ZION-069-support-debugging`:
+tickets, investigation and support integrations.

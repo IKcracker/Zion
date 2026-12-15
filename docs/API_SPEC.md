@@ -155,6 +155,47 @@ approval and execution IDs), `usage` (running tokens and cost), `done`
 user's server-side session. It refuses requests whose `Origin` is not the app (403), non-JSON
 bodies (415), bodies over 1 MiB (413) and signed-out callers (401).
 
+### Phase 4 — Knowledge (`/api/v1`, same auth and 404/403 rules)
+
+"Writers" of a collection: organisation scope → owners/admins; client scope → admins, or managers
+who can reach the client; project scope → admins, managers, or developers assigned to the project.
+Readers follow Phase 1 access to the organisation, client or project. Uploads are JSON with the file
+as base64 (≤ 10 MB decoded; body limit 15 MB) and are indexed by the worker; the response carries
+`queued` (false when Redis is unavailable; the worker's sweep picks the job up later).
+
+| Method | Path                                                | Notes                                                                                                                                                     |
+| ------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/knowledge/collections?organisationId=&projectId=` | Collections the caller can read (with `projectId`: the ones that apply to that project); `canCreateShared` for admins                                     |
+| POST   | `/knowledge/collections`                            | `{organisationId, scope, clientId?, projectId?, name, description?}`; scope fixed after creation                                                          |
+| GET    | `/knowledge/collections/:id`                        | Collection, documents with status, `canManage`                                                                                                            |
+| PATCH  | `/knowledge/collections/:id`                        | Writers; `{name?, description?}`                                                                                                                          |
+| DELETE | `/knowledge/collections/:id`                        | Writers; removes every document, version, file, chunk and vector                                                                                          |
+| POST   | `/knowledge/collections/:id/documents`              | Writers; `{title?, category, file: {name, contentBase64}}` or `{title, category, article: {markdown}}`; same file already current → 409                   |
+| GET    | `/knowledge/documents/:id`                          | Document, collection, versions, ingestion jobs, chunk previews, article text                                                                              |
+| PATCH  | `/knowledge/documents/:id`                          | Writers; `{title?, category?}`                                                                                                                            |
+| DELETE | `/knowledge/documents/:id`                          | Writers; the document stops being searchable immediately                                                                                                  |
+| POST   | `/knowledge/documents/:id/versions`                 | Writers; new file or article text; the previous version stays searchable until the new one is ready                                                       |
+| POST   | `/knowledge/documents/:id/reindex`                  | Writers; 202; 409 while a job is running                                                                                                                  |
+| GET    | `/projects/:id/knowledge`                           | Collections that apply to the project, counts, `canUseAi`                                                                                                 |
+| POST   | `/projects/:id/knowledge/search`                    | `{query, limit?}` (≤ 20) → ranked chunks with document, version, heading, page, score and `mode` (`hybrid`; `keyword` for viewers or without an embedder) |
+| GET    | `/projects/:id/memories?status=`                    | Project memory (proposed, verified, rejected)                                                                                                             |
+| POST   | `/projects/:id/memories`                            | AI users; `{statement, details?, environmentId?, sourceMessageId?}` → proposed                                                                            |
+| PATCH  | `/memories/:id`                                     | Proposer or project managers; editing the statement or details returns it to proposed                                                                     |
+| POST   | `/memories/:id/verify` · `/reject`                  | Project managers/admins; `{note?}`; the proposer cannot verify their own fact unless owner/admin (403)                                                    |
+| DELETE | `/memories/:id`                                     | Proposer or project managers                                                                                                                              |
+| GET    | `/projects/:id/decisions`                           | Architectural decisions (`ADR-n`)                                                                                                                         |
+| POST   | `/projects/:id/decisions`                           | Project managers; `{title, status?, context?, decision?, consequences?}`; numbered per project                                                            |
+| PATCH  | `/decisions/:id`                                    | Project managers; fields, `status` (`proposed                                                                                                             | accepted | superseded | deprecated | rejected`), `supersededById` (same project) |
+
+**Conversations:** `POST /projects/:id/conversations` and `PATCH /conversations/:id` accept
+`knowledgeEnabled` (default true). When it is on, each message is answered with up to six
+retrieved excerpts (12,000 characters), and the stream sends a `sources` event before the first
+`text`: `[{n, documentId, documentTitle, versionNumber, collectionName, heading, page, score}]`.
+`GET /conversations/:id/messages` adds `sources` per user message
+(`{messageId, n, documentId, documentTitle, versionNumber, heading, page, available}`), resolved
+under RLS when read: sources that were deleted, replaced by a new version or are no longer visible
+come back `available: false`.
+
 ## Planned endpoints
 
 From the blueprint, §54–57:

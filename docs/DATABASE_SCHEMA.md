@@ -38,6 +38,7 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
 | `20261215000100` | `multitenant_foundation` | Phase 1 tenancy: see below                                                                   |
 | `20261215120000` | `mcp_infrastructure`     | Phase 2 MCP, credentials, approvals: see below                                               |
 | `20261215180000` | `ai_workspace`           | Phase 3 AI providers, models, conversations, usage, limits: see below                        |
+| `20261216090000` | `knowledge_engine`       | Phase 4 collections, documents, chunks, vectors, citations, memory, decisions: see below     |
 
 ### `multitenant_foundation` (Phase 1)
 
@@ -129,6 +130,51 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
   conversations, messages, attachments and tool calls follow the conversation (creator, or project
   members when shared); usage rows visible to their user, owners/admins, and managers of the
   project; audit rows for provider, model and limit changes.
+
+### `knowledge_engine` (Phase 4)
+
+- **Extension:** `vector` (pgvector) in the `extensions` schema. Vector columns are
+  `extensions.vector(1536)` and queries use `operator(extensions.<=>)` (cosine distance).
+- **Enums:** `knowledge_scope` (`organisation|client|project`), `knowledge_category` (requirements,
+  scope, architecture, api, integration, process, sop, deployment, testing, known_issues,
+  troubleshooting, resolution, training, decision, other), `knowledge_source_kind`
+  (`upload|article`), `knowledge_status` (`pending|processing|ready|failed|superseded`),
+  `knowledge_job_status`, `memory_status` (`proposed|verified|rejected`), `adr_status`
+  (`proposed|accepted|superseded|deprecated|rejected`).
+- **Tables:**
+  - `knowledge_collections`: scope with a check that exactly the right client/project column is
+    set; names unique per scope target (`unique nulls not distinct`).
+  - `knowledge_documents`: title, category, source kind, `current_version_id` (the version being
+    searched), `latest_version`, status, chunk count, last error.
+  - `knowledge_document_versions`: version number (assigned by trigger), file name, media type,
+    size (≤ 10 MB), SHA-256, status, character/page/chunk counts, embedding model, warning, error,
+    `indexed_at`.
+  - `private.knowledge_files`: original bytes (`bytea`), one row per version; no client grants.
+  - `knowledge_chunks`: version, ordinal, heading path, page, content, token estimate, and a
+    generated English `tsvector` over heading and content (GIN index).
+  - `knowledge_embeddings`: `(chunk_id, model)` key and the vector.
+  - `knowledge_ingestion_jobs`: reason (`upload|reindex`), status, stage, progress, attempts, error.
+  - `ai_message_sources`: citation `[n]` of a user message → chunk and document (both
+    `on delete set null`), version number, score.
+  - `project_memories`: statement, details, optional environment, source message, status,
+    version, proposer, reviewer and review note.
+  - `architectural_decisions`: per-project number, title, status, context, decision,
+    consequences, `superseded_by` (same project), decided by/at.
+- **Columns changed:** `ai_conversations.knowledge_enabled` (default true); `ai_usage.project_id`
+  is nullable and `ai_usage.purpose` (`chat|embedding`) was added, so indexing costs are recorded.
+- **Integrity:** `on_knowledge_version_insert` numbers versions and marks the document pending;
+  collection scope is immutable; editing a memory's text bumps its version and returns it to
+  proposed; a status change records the reviewer; decision numbers are assigned under an advisory
+  lock; accepting a decision records who decided.
+- **Helpers (`private`, `security definer`):** `can_manage_project`, `collection_row_visible`,
+  `can_manage_collection`, `manages_collection`, `visible_collection_ids` (computed once per
+  statement for chunk and vector policies), `store_knowledge_file`, `knowledge_file_text`.
+- **RLS:** collections, documents, versions, chunks, vectors and jobs readable by people who can read
+  the collection; documents and versions writable by collection writers; indexing columns (status,
+  counts, current version), chunks and vectors written only by the worker's privileged connection;
+  jobs are created by writers and advanced by the worker. Citations follow their conversation. Memory is readable by project members and
+  reviewed by project managers; decisions are written by project managers. Audit triggers on
+  collections, documents, versions, memories and decisions.
 
 ## Planned inventory
 

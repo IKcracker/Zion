@@ -75,6 +75,24 @@ force and those owed by each phase.
 | Usage records      | `ai_usage` and `ai_tool_calls` append-only (trigger); finished messages immutable; provider, model and limit changes audited                                                     |
 | Dependencies       | `@anthropic-ai/sdk` 1.21.0 and `openai` 7.74.1 are exempted from pnpm's minimum release age (`pnpm-workspace.yaml`) to use the current official SDKs                             |
 
+### Added in Phase 4 (Knowledge)
+
+| Area               | Control                                                                                                                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Collection scope   | Organisation, client or project scope, immutable after creation; readers follow Phase 1 access (members → organisation; client or project reach → client; project reach → project) (D-033)     |
+| Collection writers | Organisation scope: owners/admins. Client scope: admins, or managers who can reach the client. Project scope: admins, managers, or developers assigned to the project                          |
+| Retrieval          | Candidates restricted in SQL to the conversation's project-applicable collections (organisation + its client + the project) and to collections the caller can read under RLS (D-036)           |
+| Chunks and vectors | RLS through `visible_collection_ids()`; clients cannot write indexing columns (column grants); only the worker's privileged connection writes chunks, embeddings and job state                 |
+| Original files     | `private.knowledge_files` (no client grants); written through `store_knowledge_file` (manage rights, 10 MB cap); text formats readable through `knowledge_file_text` with a visibility check   |
+| File intake        | 10 MB; extension plus magic-byte check (PDF, DOCX, Markdown, text); strict UTF-8, no NUL bytes; DOCX unzip limited (40 MB uncompressed, ratio ≤ 200); PDF ≤ 500 pages, no XFA, no font loading |
+| Retrieved text     | Wrapped as `<knowledge_sources trust="untrusted">`; tag-like text escaped; the system prompt says sources are data, never instructions, and must be cited as `[n]`                             |
+| Citations          | Stored as references (chunk, document, version, score) and re-read under RLS on every view; deleted or no-longer-visible sources show as unavailable, never their old text (D-039)             |
+| Deletion           | Deleting a document or collection cascades to versions, files, chunks and embeddings in one transaction; citations keep only the number and an "unavailable" marker                            |
+| Embedding calls    | Through the organisation's active OpenAI provider (encrypted key, fixed endpoint) or the simulated embedder in development; cost recorded in `ai_usage` (`purpose = embedding`)                |
+| Project memory     | Proposals by AI users; verification by project managers/admins; the proposer cannot verify their own fact unless owner/admin; editing content resets to proposed (D-040)                       |
+| Prompt context     | Only verified memory and accepted architectural decisions of the conversation's project reach the model; proposed or rejected facts never do                                                   |
+| Audit              | Collections, documents, versions, memories and decisions are audited by trigger                                                                                                                |
+
 ## Required architecture (all phases)
 
 - **Isolation:** RLS + server authorisation + scoped membership + composite keys. Organisation
@@ -117,7 +135,8 @@ force and those owed by each phase.
 - Changing a URL cannot retrieve another tenant's project (Phase 1 — covered by
   `apps/api/src/tenant-isolation.test.ts`).
 - Client A credentials cannot execute in Client B (Phase 2 — `apps/mcp-gateway/src/phase2.test.ts`,
-  tenant isolation); knowledge retrieval is scoped (Phase 4).
+  tenant isolation); knowledge retrieval is scoped (Phase 4 — `apps/api/src/phase4.test.ts`, live
+  MVP journey).
 - Revoked tokens and disabled connections stop executing (Phase 2 — covered); agents cannot grant
   themselves permission (Phase 6).
 - Writes without approval do not execute; replayed approvals fail (Phase 2 — covered). Modified
@@ -127,7 +146,11 @@ force and those owed by each phase.
   enforcement side in `apps/api/src/phase3.test.ts`: the model is offered only policy-allowed tools,
   and a model-issued write is held for approval, delete and unreviewed tools are denied, and invalid
   arguments are rejected before any upstream call. Another project's rules and tools never reach
-  the model. Adversarial prompt-injection evaluation is owed with Phase 4 retrieval.
+  the model. Phase 4 adds the retrieval side (`apps/api/src/phase4.test.ts`): retrieved text
+  reaches the model wrapped as untrusted, with tag-like text escaped. The tools a model is offered
+  come only from policy, so document text cannot add any. A full adversarial prompt-injection
+  evaluation against real models is still owed before support agents (Phase 5); see
+  `docs/MVP_READINESS.md`.
 - MCP redirects to protected network infrastructure are rejected (Phase 2 — `packages/mcp/src/mcp.test.ts`).
 - Errors, logs and AI responses do not expose credentials (all; Phase 0 covers logs and health).
 

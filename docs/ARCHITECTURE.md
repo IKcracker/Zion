@@ -45,7 +45,8 @@ Phase 1 added `@zion/auth` (token verification, permission matrix, MCP tokens) a
 canonical hashing, redaction, policy engine) and `@zion/mcp` (remote client, classification,
 argument validation, execution service, synthetic server). Phase 3 added `@zion/ai` (provider
 interface; Anthropic, OpenAI and simulated adapters; model catalogue; pricing; context engine; turn
-runner).
+runner; embedders). Phase 4 added `@zion/knowledge` (file type detection, PDF/DOCX/Markdown
+extraction, heading-aware chunking, hybrid retrieval, source formatting, the ingestion job).
 
 Planned per blueprint §9, created when their phase starts: `auth`, `validators` (Phase 1); `mcp`,
 `security`, `integrations` (Phase 2); `knowledge` (Phase 4); `agents`, `workflows`
@@ -80,7 +81,10 @@ handlers in `apps/worker/src/processors.ts`. Jobs are dispatched by name, and un
 unrecoverable. Defaults are 3 attempts with exponential backoff and bounded retention.
 
 Phase 0 registers `maintenance.ping`, a side-effect-free round-trip probe. Phase 2 registers
-`mcp.health_sweep` on `mcp-health`, scheduled every `MCP_HEALTH_INTERVAL_SECONDS`.
+`mcp.health_sweep` on `mcp-health`, scheduled every `MCP_HEALTH_INTERVAL_SECONDS`. Phase 4 registers
+`knowledge.ingest` on `knowledge-ingestion` (one job per document version; the BullMQ job ID is the
+database job ID, so a job is never queued twice) and `knowledge.sweep` every 2 minutes, which
+requeues jobs still `queued` after 2 minutes (for example, when Redis was down at upload time).
 
 ## MCP execution path (Phase 2)
 
@@ -105,6 +109,27 @@ browser ──POST JSON──> web route /api/conversations/:id/messages (same-o
       ↳ final message saved (text, parts, native replay data, tokens, cost) → done
 Stop ──> POST /conversations/:id/cancel ──> AbortController for that reply (in-process, D-031)
 ```
+
+## Knowledge path (Phase 4)
+
+```
+upload (server action, base64 JSON) ──> API POST /knowledge/collections/:id/documents (RLS: collection
+  writer) → document + version row (trigger numbers it) → store_knowledge_file (private schema)
+  → ingestion job row → commit → enqueue knowledge.ingest {jobId}
+worker ──> runIngestionJob (privileged, scoped to the job's organisation): load file → detect type
+  (extension + magic bytes) → extract (pdf.js / DOCX XML / Markdown) → chunk (headings, pages,
+  overlap) → embed in batches (organisation's OpenAI key or simulated) → one transaction: replace
+  this version's chunks and vectors, drop other versions' index, make it current, record usage
+question ──> prepareTurn: embed the message → SEARCH_SQL under RLS: candidate collections =
+  organisation shared + the project's client + the project, filtered by visibility → full-text
+  (ts_rank_cd) and vector (cosine ≥ model threshold) lists → reciprocal rank fusion (k = 60)
+  → up to 6 excerpts / 12,000 characters → <knowledge_sources trust="untrusted"> block + citation
+  rows → model answers citing [n]; the stream sends a sources event first
+```
+
+Verified project memory and accepted architectural decisions are added to the system prompt as
+project facts. Citations store references only and are re-resolved under RLS whenever a
+conversation is read (D-039).
 
 ## Environments
 
