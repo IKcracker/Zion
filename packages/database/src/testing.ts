@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { loadMigrations } from "./index";
-import { enterScope, type Queryable, type ScopedDatabase } from "./scoped";
+import { enterScope, type PrivilegedDatabase, type Queryable, type ScopedDatabase } from "./scoped";
 
 /**
  * Minimal stand-in for the parts of Supabase that migrations depend on (auth schema, roles,
@@ -30,19 +31,22 @@ const SUPABASE_STUB = /* sql */ `
     )::uuid
   $$;
   grant usage on schema auth to anon, authenticated, service_role;
+  grant usage on schema extensions to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
 `;
 
 export interface TestDatabase extends ScopedDatabase {
   /** Superuser connection (bypasses RLS) — for fixtures and assertions only. */
   db: PGlite;
+  /** The same connection as a worker's privileged database (RLS does not apply). */
+  privileged: PrivilegedDatabase;
   /** Creates an auth user (and, via trigger, a profile). Returns its id. */
   createUser(email: string, fullName?: string): Promise<string>;
 }
 
 /** Fresh in-memory Postgres with every migration applied. */
 export async function createTestDatabase(): Promise<TestDatabase> {
-  const db = new PGlite();
+  const db = new PGlite({ extensions: { vector } });
   await db.exec(SUPABASE_STUB);
   for (const migration of await loadMigrations()) {
     try {
@@ -55,6 +59,10 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   }
   return {
     db,
+    privileged: {
+      query: (text, params) => db.query(text, params) as never,
+      transaction: (fn) => db.transaction((tx) => fn(tx as unknown as Queryable)),
+    },
     async createUser(email, fullName) {
       const id = randomUUID();
       await db.query("insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)", [

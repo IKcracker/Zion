@@ -12,10 +12,19 @@ import {
   type ToolContext,
   type ToolResult,
 } from "@zion/mcp";
+import {
+  formatSources,
+  searchKnowledge,
+  selectSources,
+  type NumberedSource,
+  type QueryEmbedding,
+  type RetrievedChunk,
+} from "@zion/knowledge";
 import { aiProviderContext, boundJson, redactText, redactValue, type Vault } from "@zion/security";
 
 import { findCatalogueModel } from "./catalogue";
 import { buildSystemPrompt, fitHistory, formatToolResult, toolDescription } from "./context";
+import { resolveEmbedder, type EmbedderDeps } from "./embeddings";
 import { AIProviderError } from "./errors";
 import { estimateCost, estimateTokens } from "./pricing";
 import type {
@@ -47,7 +56,24 @@ export interface AIServiceDeps {
   mcp: McpServiceDeps;
   createProvider: ProviderFactory;
   simulatedEnabled: boolean;
+  /** Injected in tests: deterministic embedders. */
+  createEmbedder?: EmbedderDeps["createEmbedder"];
 }
+
+/** A knowledge excerpt given to the model for one user message (citation [n]). */
+export interface SourceSummary {
+  n: number;
+  documentId: string;
+  documentTitle: string;
+  versionNumber: number;
+  collectionName: string;
+  heading: string;
+  page: number | null;
+  score: number;
+}
+
+const MAX_MEMORIES = 50;
+const MAX_DECISIONS = 30;
 
 export const MAX_TOOL_ROUNDS = 8;
 export const MAX_TOOLS = 64;
@@ -82,6 +108,7 @@ export type TurnEvent =
   | { type: "text"; delta: string }
   | { type: "thinking" }
   | { type: "notice"; message: string }
+  | { type: "sources"; sources: SourceSummary[] }
   | { type: "tool_call"; callId: string; name: string }
   | {
       type: "tool_result";
@@ -212,6 +239,7 @@ interface ConversationRow {
   createdBy: string;
   archivedAt: string | null;
   toolsEnabled: boolean;
+  knowledgeEnabled: boolean;
 }
 
 interface MessageRow {
@@ -237,6 +265,7 @@ export interface PreparedTurn {
   history: ChatMessage[];
   tools: Map<string, ToolContext>;
   toolDefs: ToolDefinition[];
+  sources: SourceSummary[];
   notices: string[];
 }
 
@@ -249,13 +278,15 @@ function toChatMessage(
   m: MessageRow,
   attachments: string[],
   kind: ProviderKind,
+  knowledge = "",
 ): ChatMessage | null {
   if (m.role === "user") {
     const text = m.parts
       .filter((p): p is Extract<Part, { type: "text" }> => p.type === "text")
       .map((p) => p.text)
       .join("");
-    return { role: "user", parts: [{ type: "text", text: [text, ...attachments].join("\n\n") }] };
+    const full = [knowledge, text, ...attachments].filter(Boolean).join("\n\n");
+    return { role: "user", parts: [{ type: "text", text: full }] };
   }
   if (m.status === "completed" && m.native && m.providerKind === kind) {
     try {
@@ -281,7 +312,8 @@ export async function prepareTurn(deps: AIServiceDeps, input: TurnInput): Promis
       tx,
       `select id, organisation_id as "organisationId", project_id as "projectId",
          environment_id as "environmentId", model_id as "modelId", title, created_by as "createdBy",
-         archived_at as "archivedAt", tools_enabled as "toolsEnabled"
+         archived_at as "archivedAt", tools_enabled as "toolsEnabled",
+         knowledge_enabled as "knowledgeEnabled"
        from public.ai_conversations where id = $1`,
       [input.conversationId],
     );
@@ -373,6 +405,21 @@ export async function prepareTurn(deps: AIServiceDeps, input: TurnInput): Promis
       inputSchema: t.inputSchema,
     }));
 
+    // Durable project knowledge: verified memories and accepted decisions only (blueprint §27).
+    const memories = await rows<{ statement: string }>(
+      tx,
+      `select statement from public.project_memories
+       where project_id = $1 and status = 'verified' and (environment_id is null or environment_id = $2)
+       order by reviewed_at nulls last, created_at limit ${MAX_MEMORIES}`,
+      [conv.projectId, conv.environmentId],
+    );
+    const decisions = await rows<{ number: number; title: string; decision: string }>(
+      tx,
+      `select number, title, left(decision, 600) as decision from public.architectural_decisions
+       where project_id = $1 and status = 'accepted' order by number limit ${MAX_DECISIONS}`,
+      [conv.projectId],
+    );
+
     const system = buildSystemPrompt({
       organisation: { name: ctx.orgName, aiInstructions: ctx.orgInstructions },
       client: ctx.clientName
@@ -397,6 +444,8 @@ export async function prepareTurn(deps: AIServiceDeps, input: TurnInput): Promis
             }
           : null,
       toolsEnabled: conv.toolsEnabled,
+      memories: memories.map((m) => m.statement),
+      decisions,
     });
 
     // History (oldest first) plus attachments, then the new message.
@@ -422,13 +471,91 @@ export async function prepareTurn(deps: AIServiceDeps, input: TurnInput): Promis
     for (const a of attachmentRows) {
       byMessage.set(a.messageId, [...(byMessage.get(a.messageId) ?? []), attachmentText(a)]);
     }
+    // Past citations are re-read from the index under RLS: removed or hidden sources stay out.
+    const pastSources = await rows<NumberedSource & { messageId: string }>(
+      tx,
+      `select s.message_id as "messageId", s.ordinal as n, d.title as "documentTitle",
+         s.version_number as "versionNumber", coalesce(k.heading, '') as heading, k.page, k.content
+       from public.ai_message_sources s
+       left join public.knowledge_chunks k on k.id = s.chunk_id
+       left join public.knowledge_documents d on d.id = s.document_id
+       where s.conversation_id = $1 order by s.ordinal`,
+      [conv.id],
+    );
+    const sourcesByMessage = new Map<string, NumberedSource[]>();
+    for (const s of pastSources) {
+      const source = { ...s, documentTitle: s.documentTitle ?? "Unavailable document" };
+      sourcesByMessage.set(s.messageId, [...(sourcesByMessage.get(s.messageId) ?? []), source]);
+    }
     const history = past
-      .map((m) => toChatMessage(m, byMessage.get(m.id) ?? [], model.provider))
+      .map((m) =>
+        toChatMessage(
+          m,
+          byMessage.get(m.id) ?? [],
+          model.provider,
+          formatSources(sourcesByMessage.get(m.id) ?? []),
+        ),
+      )
       .filter((m): m is ChatMessage => m !== null);
+
+    // Knowledge for the new message: authorised hybrid retrieval (ZION-061 … ZION-063).
+    const notices: string[] = [];
+    let queryEmbedding: QueryEmbedding | null = null;
+    let embeddingUsage: { provider: string; model: string; tokens: number; cost: number } | null =
+      null;
+    let retrieved: (RetrievedChunk & { n: number })[] = [];
+    if (conv.knowledgeEnabled && input.text.trim()) {
+      const embedder = await resolveEmbedder(
+        tx,
+        conv.organisationId,
+        {
+          vault: deps.vault,
+          simulatedEnabled: deps.simulatedEnabled,
+          createEmbedder: deps.createEmbedder,
+        },
+        "user",
+      );
+      if (embedder) {
+        try {
+          const result = await embedder.embed(
+            [input.text.slice(0, 8000)],
+            AbortSignal.timeout(15_000),
+          );
+          queryEmbedding = {
+            model: embedder.model,
+            vector: result.vectors[0]!,
+            minSimilarity: embedder.minSimilarity,
+          };
+          embeddingUsage = {
+            provider: embedder.provider,
+            model: embedder.model,
+            tokens: result.inputTokens,
+            cost: (result.inputTokens * embedder.pricePerMTok) / 1_000_000,
+          };
+        } catch {
+          notices.push(
+            "Knowledge search used keywords only: the embedding provider did not respond.",
+          );
+        }
+      }
+      retrieved = selectSources(
+        await searchKnowledge(tx, {
+          projectId: conv.projectId,
+          query: input.text,
+          embedding: queryEmbedding,
+          limit: 12,
+        }),
+      );
+    }
     const newMessage: ChatMessage = {
       role: "user",
       parts: [
-        { type: "text", text: [input.text, ...input.attachments.map(attachmentText)].join("\n\n") },
+        {
+          type: "text",
+          text: [formatSources(retrieved), input.text, ...input.attachments.map(attachmentText)]
+            .filter(Boolean)
+            .join("\n\n"),
+        },
       ],
     };
 
@@ -472,6 +599,40 @@ export async function prepareTurn(deps: AIServiceDeps, input: TurnInput): Promis
           Buffer.byteLength(a.content, "utf8"),
           createHash("sha256").update(a.content).digest("hex"),
           a.content,
+        ],
+      );
+    }
+    for (const s of retrieved) {
+      await tx.query(
+        `insert into public.ai_message_sources (organisation_id, conversation_id, message_id, ordinal,
+           chunk_id, document_id, version_number, score) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          conv.organisationId,
+          conv.id,
+          userMessage!.id,
+          s.n,
+          s.chunkId,
+          s.documentId,
+          s.versionNumber,
+          s.score,
+        ],
+      );
+    }
+    if (embeddingUsage && embeddingUsage.tokens > 0) {
+      await tx.query(
+        `insert into public.ai_usage (organisation_id, project_id, conversation_id, message_id, user_id,
+           provider_kind, model_name, input_tokens, output_tokens, cost_usd, purpose)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, 'embedding')`,
+        [
+          conv.organisationId,
+          conv.projectId,
+          conv.id,
+          userMessage!.id,
+          caller.userId,
+          embeddingUsage.provider,
+          embeddingUsage.model,
+          embeddingUsage.tokens,
+          embeddingUsage.cost,
         ],
       );
     }
@@ -532,8 +693,19 @@ export async function prepareTurn(deps: AIServiceDeps, input: TurnInput): Promis
       history: fitted.messages,
       tools,
       toolDefs,
+      sources: retrieved.map((s) => ({
+        n: s.n,
+        documentId: s.documentId,
+        documentTitle: s.documentTitle,
+        versionNumber: s.versionNumber,
+        collectionName: s.collectionName,
+        heading: s.heading,
+        page: s.page,
+        score: Number(s.score.toFixed(4)),
+      })),
       notices: [
         ...budget.warnings,
+        ...notices,
         ...(fitted.dropped > 0
           ? [
               `${fitted.dropped} older message${fitted.dropped === 1 ? " was" : "s were"} left out to fit the model's context.`,
@@ -740,6 +912,7 @@ export async function* executeTurn(
     assistantMessageId: turn.assistantMessageId,
     model: { id: turn.model.id, name: turn.model.displayName, provider: turn.model.provider },
   };
+  if (turn.sources.length > 0) yield { type: "sources", sources: turn.sources };
   for (const message of turn.notices) yield { type: "notice", message };
 
   try {

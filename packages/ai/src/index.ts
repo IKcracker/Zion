@@ -6,6 +6,7 @@ import type { ProviderFactory } from "./types";
 export * from "./anthropic";
 export * from "./catalogue";
 export * from "./context";
+export * from "./embeddings";
 export * from "./errors";
 export * from "./openai";
 export * from "./pricing";

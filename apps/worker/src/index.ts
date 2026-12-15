@@ -6,11 +6,12 @@ import {
   portSchema,
   z,
 } from "@zion/config";
-import { createPool, postgresCheck } from "@zion/database";
+import { createPool, createPrivilegedDatabase, postgresCheck } from "@zion/database";
 import { mcpEnvShape, mcpRuntime } from "@zion/mcp/env";
 import { closeOnSignals, createServer } from "@zion/http";
 import { createQueue, createRedis, redisCheck } from "@zion/queue";
 import { Worker } from "bullmq";
+import { knowledgeHandlers } from "./knowledge";
 import { dispatch, mcpHandlers, registry } from "./processors";
 
 const env = parseEnv(
@@ -21,16 +22,28 @@ const env = parseEnv(
     WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(5),
     DATABASE_URL: optionalUrl,
     MCP_HEALTH_INTERVAL_SECONDS: z.coerce.number().int().min(30).max(86400).default(300),
+    /** Development only: index with the simulated embedder when the organisation has it active. */
+    ZION_ENABLE_SIMULATED_AI: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
     ...mcpEnvShape,
   }),
 );
 
 const connection = createRedis(env.REDIS_URL);
 const pool = env.DATABASE_URL ? createPool(env.DATABASE_URL, { max: 4 }) : undefined;
-if (pool) {
-  // Privileged worker: explicit per-connection scope in mcp-health.ts (RLS does not apply here).
+const ingestionQueue = pool ? createQueue("knowledge-ingestion", connection) : undefined;
+if (pool && ingestionQueue) {
+  // Privileged worker: explicit per-record scope in mcp-health.ts and @zion/knowledge (no RLS).
   const runtime = mcpRuntime(env);
   registry["mcp-health"] = mcpHandlers({ pool, vault: runtime.vault, fetch: runtime.fetch });
+  registry["knowledge-ingestion"] = knowledgeHandlers({
+    db: createPrivilegedDatabase(pool),
+    queue: ingestionQueue,
+    vault: runtime.vault,
+    simulatedEnabled: env.ZION_ENABLE_SIMULATED_AI && env.NODE_ENV !== "production",
+  });
 }
 
 const health = await createServer({
@@ -82,10 +95,16 @@ if (healthQueue) {
     { name: "mcp.health_sweep", opts: { attempts: 1 } },
   );
 }
+await ingestionQueue?.upsertJobScheduler(
+  "knowledge.sweep",
+  { every: 2 * 60 * 1000 },
+  { name: "knowledge.sweep", opts: { attempts: 1 } },
+);
 
 closeOnSignals(health, async () => {
   await Promise.all(workers.map((worker) => worker.close()));
   await healthQueue?.close();
+  await ingestionQueue?.close();
   await pool?.end();
   connection.disconnect();
 });

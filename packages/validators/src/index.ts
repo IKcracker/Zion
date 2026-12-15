@@ -377,6 +377,7 @@ export const createConversationSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   visibility: z.enum(AI_CONVERSATION_VISIBILITIES).default("private"),
   toolsEnabled: z.boolean().default(true),
+  knowledgeEnabled: z.boolean().default(true),
 });
 export const updateConversationSchema = z
   .object({
@@ -385,6 +386,7 @@ export const updateConversationSchema = z
     visibility: z.enum(AI_CONVERSATION_VISIBILITIES).optional(),
     environmentId: idSchema.nullable().optional(),
     toolsEnabled: z.boolean().optional(),
+    knowledgeEnabled: z.boolean().optional(),
     archived: z.boolean().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
@@ -426,3 +428,128 @@ export const usageLimitSchema = z.object({
   monthlyCostUsd: z.coerce.number().positive().max(1_000_000),
   warnPercent: z.coerce.number().int().min(1).max(100).default(80),
 });
+
+// ───────────────────────────── Knowledge (Phase 4) ─────────────────────────────
+
+export const KNOWLEDGE_SCOPES = ["organisation", "client", "project"] as const;
+export const KNOWLEDGE_CATEGORIES = [
+  "requirements",
+  "scope",
+  "architecture",
+  "api",
+  "integration",
+  "process",
+  "sop",
+  "deployment",
+  "testing",
+  "known_issues",
+  "troubleshooting",
+  "resolution",
+  "training",
+  "decision",
+  "other",
+] as const;
+export const MEMORY_STATUSES = ["proposed", "verified", "rejected"] as const;
+export const ADR_STATUSES = [
+  "proposed",
+  "accepted",
+  "superseded",
+  "deprecated",
+  "rejected",
+] as const;
+/** Base64 of the 10 MB file limit, with headroom. */
+const MAX_BASE64 = Math.ceil((10 * 1024 * 1024 * 4) / 3) + 8;
+
+export const createCollectionSchema = z
+  .object({
+    organisationId: idSchema,
+    scope: z.enum(KNOWLEDGE_SCOPES),
+    clientId: idSchema.nullable().optional(),
+    projectId: idSchema.nullable().optional(),
+    name: z.string().trim().min(1, "Enter a name").max(120),
+    description: trimmed(2000).default(""),
+  })
+  .refine(
+    (v) =>
+      v.scope === "organisation"
+        ? !v.clientId && !v.projectId
+        : v.scope === "client"
+          ? !!v.clientId && !v.projectId
+          : !!v.projectId && !v.clientId,
+    "Choose the client or project the collection belongs to.",
+  );
+export const updateCollectionSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    description: trimmed(2000).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+export const listCollectionsQuery = organisationScopeQuery.extend({
+  projectId: idSchema.optional(),
+});
+
+const fileUploadSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  contentBase64: z.string().min(1).max(MAX_BASE64, "The file is larger than 10 MB."),
+});
+const articleSchema = z.object({
+  markdown: z.string().trim().min(1, "Write the article.").max(500_000),
+});
+const documentContent = { file: fileUploadSchema.optional(), article: articleSchema.optional() };
+const oneSource = (v: { file?: unknown; article?: unknown }) => !!v.file !== !!v.article;
+
+export const createDocumentSchema = z
+  .object({
+    title: z.string().trim().max(200).optional(),
+    category: z.enum(KNOWLEDGE_CATEGORIES).default("other"),
+    ...documentContent,
+  })
+  .refine(oneSource, "Upload a file or write an article.");
+export const createDocumentVersionSchema = z
+  .object(documentContent)
+  .refine(oneSource, "Upload a file or write an article.");
+export const updateDocumentSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    category: z.enum(KNOWLEDGE_CATEGORIES).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+export const knowledgeSearchSchema = z.object({
+  query: z.string().trim().min(2, "Enter a question or keywords.").max(1000),
+  limit: z.number().int().min(1).max(20).default(8),
+});
+
+export const createMemorySchema = z.object({
+  statement: z.string().trim().min(1, "Write the fact.").max(1000),
+  details: trimmed(4000).default(""),
+  environmentId: optionalId,
+  sourceMessageId: idSchema.optional(),
+});
+export const updateMemorySchema = z
+  .object({
+    statement: z.string().trim().min(1).max(1000).optional(),
+    details: trimmed(4000).optional(),
+    environmentId: optionalId,
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+export const reviewMemorySchema = z.object({ note: trimmed(500).default("") });
+export const listMemoriesQuery = z.object({ status: z.enum(MEMORY_STATUSES).optional() });
+
+const adrText = trimmed(20_000);
+export const createDecisionSchema = z.object({
+  title: z.string().trim().min(1, "Enter a title").max(200),
+  status: z.enum(ADR_STATUSES).default("proposed"),
+  context: adrText.default(""),
+  decision: adrText.default(""),
+  consequences: adrText.default(""),
+});
+export const updateDecisionSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    status: z.enum(ADR_STATUSES).optional(),
+    context: adrText.optional(),
+    decision: adrText.optional(),
+    consequences: adrText.optional(),
+    supersededById: optionalId,
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");

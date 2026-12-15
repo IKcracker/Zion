@@ -47,7 +47,7 @@ const PROVIDER_COLUMNS = `p.id, p.organisation_id, p.kind, p.name, p.status, p.h
 const CONVERSATION_COLUMNS = `c.id, c.organisation_id, c.project_id, p.name as project_name, p.code as project_code,
   c.environment_id, e.name as environment_name, e.kind as environment_kind, c.model_id,
   m.display_name as model_name, m.model_id as model_key, pv.kind as provider_kind, c.title,
-  c.visibility, c.tools_enabled, c.created_by, pf.full_name as created_by_name, c.archived_at,
+  c.visibility, c.tools_enabled, c.knowledge_enabled, c.created_by, pf.full_name as created_by_name, c.archived_at,
   c.last_message_at, c.created_at, (c.created_by = auth.uid()) as is_owner`;
 const CONVERSATION_FROM = `from public.ai_conversations c
   join public.projects p on p.id = c.project_id
@@ -512,8 +512,8 @@ export async function aiRoutes(app: FastifyInstance, deps: ApiDeps) {
       const created = await one<{ id: string }>(
         tx,
         `insert into public.ai_conversations (organisation_id, project_id, environment_id, model_id, title,
-           visibility, tools_enabled, created_by)
-         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+           visibility, tools_enabled, knowledge_enabled, created_by)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
         [
           project.organisationId,
           projectId,
@@ -522,6 +522,7 @@ export async function aiRoutes(app: FastifyInstance, deps: ApiDeps) {
           input.title ?? "New conversation",
           input.visibility,
           input.toolsEnabled,
+          input.knowledgeEnabled,
           caller.userId,
         ],
       );
@@ -594,7 +595,7 @@ export async function aiRoutes(app: FastifyInstance, deps: ApiDeps) {
         const { archived, ...rest } = input;
         const { clause, values } = updateSet(
           rest,
-          ["title", "modelId", "visibility", "environmentId", "toolsEnabled"],
+          ["title", "modelId", "visibility", "environmentId", "toolsEnabled", "knowledgeEnabled"],
           2,
         );
         const archive =
@@ -632,7 +633,7 @@ export async function aiRoutes(app: FastifyInstance, deps: ApiDeps) {
       request,
       await scoped(request, async (tx) => {
         await loadConversation(tx, id);
-        const [messages, attachments, toolCalls] = await Promise.all([
+        const [messages, attachments, toolCalls, sources] = await Promise.all([
           many(
             tx,
             `select id, role, content, parts, status, stop_reason, error_code, error_message, model_name,
@@ -654,8 +655,19 @@ export async function aiRoutes(app: FastifyInstance, deps: ApiDeps) {
              from public.ai_tool_calls where conversation_id = $1 order by created_at`,
             [id],
           ),
+          // Citations are resolved under RLS now: deleted, replaced or hidden sources show as unavailable.
+          many(
+            tx,
+            `select s.message_id, s.ordinal as n, s.document_id, d.title as document_title, s.version_number,
+               k.heading, k.page, (k.id is not null) as available
+             from public.ai_message_sources s
+             left join public.knowledge_chunks k on k.id = s.chunk_id
+             left join public.knowledge_documents d on d.id = s.document_id
+             where s.conversation_id = $1 order by s.created_at, s.ordinal`,
+            [id],
+          ),
         ]);
-        return { messages, attachments, toolCalls };
+        return { messages, attachments, toolCalls, sources };
       }),
     );
   });

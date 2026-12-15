@@ -1,0 +1,25 @@
+{
+  "name": "@zion/knowledge",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@zion/database": "workspace:*",
+    "@zion/http": "workspace:*",
+    "fflate": "0.8.4",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "@zion/config": "workspace:*",
+    "eslint": "^10.17.0",
+    "typescript": "5.9.3"
+  }
+}

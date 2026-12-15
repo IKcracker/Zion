@@ -15,6 +15,7 @@
     "@zion/config": "workspace:*",
     "@zion/database": "workspace:*",
     "@zion/http": "workspace:*",
+    "@zion/knowledge": "workspace:*",
     "@zion/mcp": "workspace:*",
     "@zion/queue": "workspace:*",
     "@zion/security": "workspace:*",

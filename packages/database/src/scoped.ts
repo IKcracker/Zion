@@ -62,3 +62,31 @@ export function createScopedDatabase(pool: pg.Pool): ScopedDatabase {
     close: () => pool.end(),
   };
 }
+
+/**
+ * Privileged access for workers (no user session: RLS does not apply). Callers must scope every
+ * statement explicitly to the organisation and records the job names.
+ */
+export interface PrivilegedDatabase extends Queryable {
+  transaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>;
+}
+
+export function createPrivilegedDatabase(pool: pg.Pool): PrivilegedDatabase {
+  return {
+    query: (text, params) => pool.query(text, params) as never,
+    async transaction(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query("begin");
+        const result = await fn(client);
+        await client.query("commit");
+        return result;
+      } catch (error) {
+        await client.query("rollback").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  };
+}

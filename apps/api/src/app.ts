@@ -1,4 +1,4 @@
-import { createProvider, type ProviderFactory } from "@zion/ai";
+import { createProvider, type AIServiceDeps } from "@zion/ai";
 import { createTokenVerifier, TokenError, type TokenVerifier } from "@zion/auth";
 import {
   createPool,
@@ -8,17 +8,18 @@ import {
 } from "@zion/database";
 import { createServer, HttpError, ok, unauthenticated } from "@zion/http";
 import { mcpRuntime } from "@zion/mcp/env";
-import { createRedis, redisCheck } from "@zion/queue";
+import { createQueue, createRedis, redisCheck } from "@zion/queue";
 import type { ApiEnv } from "./env";
 import type { ApiDeps } from "./lib/context";
 import { mapDatabaseError } from "./lib/db-errors";
 import { clientRoutes } from "./routes/clients";
 import { organisationRoutes } from "./routes/organisations";
 import { aiRoutes } from "./routes/ai";
+import { knowledgeRoutes } from "./routes/knowledge";
 import { mcpRoutes } from "./routes/mcp";
 import { projectRoutes } from "./routes/projects";
 
-export const API_VERSION = "0.4.0";
+export const API_VERSION = "0.5.0";
 
 export interface BuildApiOptions {
   logging?: boolean;
@@ -29,7 +30,9 @@ export interface BuildApiOptions {
   /** Injected in tests (e.g. a fetch that reaches the in-process synthetic server). */
   mcp?: Partial<ReturnType<typeof mcpRuntime>>;
   /** Injected in tests: deterministic providers and the simulated-provider switch. */
-  ai?: { createProvider?: ProviderFactory; simulatedEnabled?: boolean };
+  ai?: Partial<Pick<AIServiceDeps, "createProvider" | "simulatedEnabled" | "createEmbedder">>;
+  /** Injected in tests: run ingestion inline instead of through Redis. */
+  knowledge?: ApiDeps["knowledge"];
 }
 
 const notConfigured = (what: string) =>
@@ -67,7 +70,17 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
     },
   });
 
+  const ingestionQueue = redis ? createQueue("knowledge-ingestion", redis) : undefined;
+  const knowledge: ApiDeps["knowledge"] = options.knowledge ?? {
+    async enqueue(jobId) {
+      if (!ingestionQueue) return false;
+      await ingestionQueue.add("knowledge.ingest", { jobId }, { jobId });
+      return true;
+    },
+  };
+
   app.addHook("onClose", async () => {
+    await ingestionQueue?.close();
     await pool?.end();
     redis?.disconnect();
   });
@@ -109,13 +122,16 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
             simulatedEnabled:
               options.ai?.simulatedEnabled ??
               (env.ZION_ENABLE_SIMULATED_AI && env.NODE_ENV !== "production"),
+            createEmbedder: options.ai?.createEmbedder,
           },
+          knowledge,
         };
         await organisationRoutes(secured, deps);
         await clientRoutes(secured, deps);
         await projectRoutes(secured, deps);
         await mcpRoutes(secured, deps);
         await aiRoutes(secured, deps);
+        await knowledgeRoutes(secured, deps);
       });
     },
     { prefix: "/api/v1" },
