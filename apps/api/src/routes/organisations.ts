@@ -38,6 +38,26 @@ function decodeCursor(cursor: string): [string, string] {
   return [createdAt, id];
 }
 
+/** Admin-level roles may only be granted, changed or removed by owners (blueprint §12). */
+async function assertCanChangeMember(
+  tx: Queryable,
+  organisationId: string,
+  callerRole: string,
+  userId: string,
+  newRole?: string,
+) {
+  if (callerRole === "owner") return;
+  const target = await one<{ role: string }>(
+    tx,
+    "select role from public.organisation_members where organisation_id = $1 and user_id = $2",
+    [organisationId, userId],
+  );
+  const privileged = ["owner", "admin"];
+  if (privileged.includes(target?.role ?? "") || privileged.includes(newRole ?? "")) {
+    throw new HttpError(403, "FORBIDDEN", "Only owners can change owners or administrators.");
+  }
+}
+
 export async function organisationRoutes(app: FastifyInstance, { db }: ApiDeps) {
   const scoped = <T>(request: FastifyRequest, fn: (tx: Queryable) => Promise<T>) =>
     db.asUser(callerOf(request), fn);
@@ -184,7 +204,9 @@ export async function organisationRoutes(app: FastifyInstance, { db }: ApiDeps) 
     return ok(
       request,
       await scoped(request, async (tx) => {
-        requirePermission(await requireMember(tx, id), "members.manage");
+        const role = await requireMember(tx, id);
+        requirePermission(role, "members.manage");
+        await assertCanChangeMember(tx, id, role, userId, input.role);
         const { clause, values } = updateSet(input, ["role", "status"], 3);
         if (!clause) throw new HttpError(400, "VALIDATION_FAILED", "Nothing to update.");
         const row = await one(
@@ -202,7 +224,10 @@ export async function organisationRoutes(app: FastifyInstance, { db }: ApiDeps) 
     const { id, userId } = memberParams.parse(request.params);
     await scoped(request, async (tx) => {
       const role = await requireMember(tx, id);
-      if (userId !== callerOf(request).userId) requirePermission(role, "members.manage");
+      if (userId !== callerOf(request).userId) {
+        requirePermission(role, "members.manage");
+        await assertCanChangeMember(tx, id, role, userId);
+      }
       const { rows } = await tx.query(
         "delete from public.organisation_members where organisation_id = $1 and user_id = $2 returning user_id",
         [id, userId],

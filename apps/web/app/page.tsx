@@ -1,3 +1,4 @@
+import { Button } from "@zion/ui/components/button";
 import {
   Card,
   CardContent,
@@ -7,6 +8,7 @@ import {
 } from "@zion/ui/components/card";
 import { StatusBadge } from "@zion/ui/components/status-badge";
 import { Bot, BookOpen, Network, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 import { getServiceHealth, SERVICES, type ServiceHealth } from "@/lib/services";
 
@@ -90,6 +92,14 @@ export default function Home() {
           project knowledge, support investigations and intelligent automation — securely, per
           tenant.
         </p>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild>
+            <Link href="/workspaces">Open your workspaces</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/register">Create an account</Link>
+          </Button>
+        </div>
       </header>
 
       <section aria-labelledby="capabilities" className="flex flex-col gap-4">
