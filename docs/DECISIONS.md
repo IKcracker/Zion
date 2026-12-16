@@ -358,3 +358,89 @@ owners and admins may verify their own. Editing a fact sends it back to "propose
 version number. Only verified facts (≤ 50) and accepted ADRs (≤ 30, decision text ≤ 600 characters)
 enter the system prompt. Proposals never do. The assistant cannot propose memory by itself: there
 is no tool for it. AI-initiated proposals arrive with agents in Phase 6.
+
+## D-041 — Phase 5 starts before the MVP review, with every outward action behind a human · Accepted · 2026-12-15
+
+Prompt 5 says not to begin autonomous support agents, production ticket responses or advanced
+workflows until the MVP security and functional review passes. The owner asked to start Phase 5
+before that review. Phase 5 is therefore built so that nothing leaves Zion without a person:
+investigations only read (knowledge, and MCP tools whose policy outcome is "allow" for read
+operations), customer replies need a second person's approval, and code changes only ever become a
+branch and a draft pull request. Autonomous agents stay in Phase 6. The review checklist in
+`docs/MVP_READINESS.md` stays open and now also covers Phase 5.
+
+## D-042 — Integrations are direct REST clients with fixed hosts · Accepted · 2026-12-15
+
+Zoho Desk, GitHub and a generic signed webhook are first-class integrations (`integrations`),
+separate from MCP connections. Zion calls only fixed official hosts: `api.github.com`, and Zoho's
+Accounts and Desk hosts for the chosen data centre. Users never enter URLs, so there is no SSRF path.
+Credentials (Zoho OAuth client and refresh token, GitHub fine-grained token) and webhook secrets are
+encrypted with the vault, bound to the organisation and integration, in a private table. Only the
+US Zoho hosts were confirmed against Zoho's documentation; the other data centres follow Zoho's
+documented Accounts host pattern.
+
+## D-043 — Webhooks are verified, deduplicated and routed by explicit rules · Accepted · 2026-12-15
+
+`POST /api/v1/webhooks/:integrationId` needs no session; the integration's secret proves origin:
+
+- generic: `X-Zion-Signature: sha256=<HMAC(secret, timestamp + "." + body)>` with
+  `X-Zion-Timestamp` within 5 minutes and `X-Zion-Delivery`;
+- GitHub: `X-Hub-Signature-256` (HMAC-SHA256 of the raw body), `X-GitHub-Delivery`;
+- Zoho Desk: the `X-ZDesk-JWT` RS256 token, verified against Zoho's JWKS, with `iss` =
+  `orgId:<portal>` and `aud` = `webhookId:<id>` matching the integration.
+
+Comparisons are constant-time. Each delivery ID is stored once per integration, and each external
+ticket ID once, so repeats create nothing. A ticket goes to the project named by the first matching
+route (reporter email domain, Zoho department, GitHub label, project code, or catch-all); without a
+match it waits in the triage queue for an owner, admin or manager. Zion never guesses the client.
+
+## D-044 — Investigations run in the worker as a person, and only read · Accepted · 2026-12-15
+
+An investigation runs in the worker (`ticket-investigation` queue) with the permissions of the
+person who started it, or of the integration's "run as" person for automatic ones, so RLS, project
+access and the policy engine apply exactly as in chat. It gathers evidence (ticket, pasted inputs,
+repository file, knowledge and previous resolutions), then lets the model call MCP tools whose
+policy outcome is "allow" and whose operation is "read". Writes and approval-gated tools are never
+offered. Results are written by the worker's privileged connection, scoped to the investigation, so
+nobody can forge AI output through the API. Limits: 6 model rounds, the budget, and a 10-minute
+time limit.
+
+## D-045 — Structured output through a submit tool, validated with Zod · Accepted · 2026-12-15
+
+The model returns its result by calling `submit_investigation` (and `submit_classification`) with
+JSON. This works the same with every provider that supports tools. The arguments are validated with
+Zod. Every evidence ID must exist, and a "confirmed" finding must cite at least one piece of
+evidence. Invalid output is returned to the model with the problems listed, at most twice; after
+that the investigation fails.
+
+## D-046 — Customer replies need four eyes and are bound to the approved text · Accepted · 2026-12-15
+
+A reply draft (written by the AI or a person) is submitted for approval. An owner, admin or manager
+with project access approves it, and the approver must not be its author, last editor or submitter.
+Approval stores a SHA-256 of the body, and delivery refuses a body that no longer matches. Delivery
+is claimed once (`approved → sending`); a failure is marked for a person to check before retrying,
+so a retry never repeats a completed send blindly. For Zoho Desk the default is a private comment
+on the ticket for the agent to send. A direct email reply (`sendReply`) is available but its request
+format could not be confirmed against Zoho's documentation. GitHub replies are issue comments. For
+manual tickets, a person copies the approved reply and marks it as sent.
+
+## D-047 — Code fixes become a branch and a draft pull request, never a merge · Accepted · 2026-12-15
+
+A proposed change names a file, the original snippet and its replacement. A project manager or
+assigned developer approves it; the worker then creates a `zion/…` branch from the default branch,
+applies the change only if the original snippet occurs exactly once, commits it and opens a draft
+pull request. Zion never merges, never pushes to an existing branch and never bypasses branch
+protection; CI and human review on GitHub decide what happens next.
+
+## D-048 — Resolution articles are composed, reviewed and indexed like any article · Accepted · 2026-12-15
+
+When a ticket is resolved, Zion composes a resolution article from the latest investigation and
+the approved reply, without another AI call. A person edits and publishes it into the project's
+"Support resolutions" collection, where it is indexed as category `resolution`. Later
+investigations retrieve it as "previous resolutions".
+
+## D-049 — AI classification is a suggestion · Accepted · 2026-12-15
+
+Classification (category, priority, affected systems, missing information, summary) is stored
+beside the ticket's own fields. A person applies it with one action. The model never changes a
+ticket's priority or status by itself.
