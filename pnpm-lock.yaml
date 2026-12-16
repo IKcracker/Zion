@@ -224,6 +224,9 @@ importers:
       '@zion/http':
         specifier: workspace:*
         version: link:../../packages/http
+      '@zion/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@zion/knowledge':
         specifier: workspace:*
         version: link:../../packages/knowledge
@@ -236,6 +239,9 @@ importers:
       '@zion/security':
         specifier: workspace:*
         version: link:../../packages/security
+      '@zion/support':
+        specifier: workspace:*
+        version: link:../../packages/support
       '@zion/validators':
         specifier: workspace:*
         version: link:../../packages/validators
@@ -392,6 +398,9 @@ importers:
       '@zion/security':
         specifier: workspace:*
         version: link:../../packages/security
+      '@zion/support':
+        specifier: workspace:*
+        version: link:../../packages/support
       '@zion/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -540,6 +549,22 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/integrations:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@zion/config':
+        specifier: workspace:*
+        version: link:../config
+      eslint:
+        specifier: ^10.17.0
+        version: 10.17.0(jiti@2.7.0)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/knowledge:
     dependencies:
       '@zion/database':
@@ -645,6 +670,46 @@ importers:
       undici:
         specifier: ^8.14.1
         version: 8.14.1
+    devDependencies:
+      '@zion/config':
+        specifier: workspace:*
+        version: link:../config
+      eslint:
+        specifier: ^10.17.0
+        version: 10.17.0(jiti@2.7.0)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/support:
+    dependencies:
+      '@zion/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@zion/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@zion/database':
+        specifier: workspace:*
+        version: link:../database
+      '@zion/http':
+        specifier: workspace:*
+        version: link:../http
+      '@zion/integrations':
+        specifier: workspace:*
+        version: link:../integrations
+      '@zion/knowledge':
+        specifier: workspace:*
+        version: link:../knowledge
+      '@zion/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@zion/security':
+        specifier: workspace:*
+        version: link:../security
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@zion/config':
         specifier: workspace:*

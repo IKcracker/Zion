@@ -10,14 +10,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@zion/ai": "workspace:*",
     "@zion/config": "workspace:*",
     "@zion/database": "workspace:*",
-    "@zion/ai": "workspace:*",
     "@zion/http": "workspace:*",
     "@zion/knowledge": "workspace:*",
     "@zion/mcp": "workspace:*",
     "@zion/queue": "workspace:*",
     "@zion/security": "workspace:*",
+    "@zion/support": "workspace:*",
     "@zion/types": "workspace:*",
     "bullmq": "^6.7.14",
     "tsx": "^4.23.16"

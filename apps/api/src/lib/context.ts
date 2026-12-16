@@ -1,8 +1,12 @@
 import type { TokenVerifier } from "@zion/auth";
-import type { ScopedDatabase } from "@zion/database";
+import type { PrivilegedDatabase, ScopedDatabase } from "@zion/database";
 import type { AIServiceDeps } from "@zion/ai";
+import type { HttpOptions } from "@zion/integrations";
 import type { McpServiceDeps } from "@zion/mcp";
 import type { EgressPolicy } from "@zion/security";
+import type { SupportJob } from "@zion/support";
+
+export type { SupportJob };
 
 /** Dependencies shared by every route module. */
 export interface ApiDeps {
@@ -17,4 +21,16 @@ export interface ApiDeps {
   ai: AIServiceDeps;
   /** Queues an ingestion job by id; resolves false when no queue is configured. */
   knowledge: { enqueue(jobId: string): Promise<boolean> };
+  /** Support engine: queues worker jobs; `http` reaches fake GitHub / Zoho in tests. */
+  support: { enqueue(job: SupportJob): Promise<boolean>; http?: HttpOptions };
+}
+
+/**
+ * Webhook ingestion has no person behind it: it writes with the privileged connection, scoped
+ * explicitly to the integration named in the URL after its signature has been verified (D-043).
+ */
+export interface WebhookDeps {
+  privileged: PrivilegedDatabase | null;
+  vault: AIServiceDeps["vault"];
+  support: ApiDeps["support"];
 }

@@ -2,13 +2,16 @@ import { createProvider, type AIServiceDeps } from "@zion/ai";
 import { createTokenVerifier, TokenError, type TokenVerifier } from "@zion/auth";
 import {
   createPool,
+  createPrivilegedDatabase,
   createScopedDatabase,
   postgresCheck,
+  type PrivilegedDatabase,
   type ScopedDatabase,
 } from "@zion/database";
 import { createServer, HttpError, ok, unauthenticated } from "@zion/http";
 import { mcpRuntime } from "@zion/mcp/env";
 import { createQueue, createRedis, redisCheck } from "@zion/queue";
+import { SUPPORT_JOB_ATTEMPTS, SUPPORT_JOB_QUEUE } from "@zion/support";
 import type { ApiEnv } from "./env";
 import type { ApiDeps } from "./lib/context";
 import { mapDatabaseError } from "./lib/db-errors";
@@ -18,8 +21,10 @@ import { aiRoutes } from "./routes/ai";
 import { knowledgeRoutes } from "./routes/knowledge";
 import { mcpRoutes } from "./routes/mcp";
 import { projectRoutes } from "./routes/projects";
+import { supportRoutes } from "./routes/support";
+import { webhookRoutes } from "./routes/webhooks";
 
-export const API_VERSION = "0.5.0";
+export const API_VERSION = "0.6.0";
 
 export interface BuildApiOptions {
   logging?: boolean;
@@ -33,6 +38,10 @@ export interface BuildApiOptions {
   ai?: Partial<Pick<AIServiceDeps, "createProvider" | "simulatedEnabled" | "createEmbedder">>;
   /** Injected in tests: run ingestion inline instead of through Redis. */
   knowledge?: ApiDeps["knowledge"];
+  /** Injected in tests: record support jobs instead of queueing them; fake GitHub / Zoho. */
+  support?: Partial<ApiDeps["support"]>;
+  /** Injected in tests (PGlite); otherwise built from DATABASE_URL. Used only by webhooks. */
+  privileged?: PrivilegedDatabase;
 }
 
 const notConfigured = (what: string) =>
@@ -79,8 +88,32 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
     },
   };
 
+  // Support jobs carry ids only; handlers claim rows by status, so no custom job id is needed.
+  const supportQueues = redis
+    ? {
+        "ticket-investigation": createQueue("ticket-investigation", redis),
+        "integration-sync": createQueue("integration-sync", redis),
+      }
+    : undefined;
+  const support: ApiDeps["support"] = {
+    enqueue:
+      options.support?.enqueue ??
+      (async ({ name, ...data }) => {
+        if (!supportQueues) return false;
+        await supportQueues[SUPPORT_JOB_QUEUE[name]].add(name, data, {
+          attempts: SUPPORT_JOB_ATTEMPTS[name],
+        });
+        return true;
+      }),
+    http: options.support?.http,
+  };
+  const privileged = options.privileged ?? (pool ? createPrivilegedDatabase(pool) : null);
+  const runtime = { ...mcpRuntime(env), ...options.mcp };
+
   app.addHook("onClose", async () => {
     await ingestionQueue?.close();
+    await supportQueues?.["ticket-investigation"].close();
+    await supportQueues?.["integration-sync"].close();
     await pool?.end();
     redis?.disconnect();
   });
@@ -90,6 +123,11 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
       v1.get("/", async (request) =>
         ok(request, { name: "zion-api", apiVersion: "v1", version: API_VERSION }),
       );
+
+      // Ticket webhooks authenticate by signature, not by a session (D-043).
+      await v1.register(async (hooks) => {
+        await webhookRoutes(hooks, { privileged, vault: runtime.vault, support });
+      });
 
       // Everything else under /api/v1 requires a verified Supabase access token.
       await v1.register(async (secured) => {
@@ -106,7 +144,6 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
             throw error;
           }
         });
-        const runtime = { ...mcpRuntime(env), ...options.mcp };
         const scopedDb = db ?? unconfiguredDb;
         const deps: ApiDeps = {
           db: scopedDb,
@@ -125,6 +162,7 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
             createEmbedder: options.ai?.createEmbedder,
           },
           knowledge,
+          support,
         };
         await organisationRoutes(secured, deps);
         await clientRoutes(secured, deps);
@@ -132,6 +170,7 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
         await mcpRoutes(secured, deps);
         await aiRoutes(secured, deps);
         await knowledgeRoutes(secured, deps);
+        await supportRoutes(secured, deps);
       });
     },
     { prefix: "/api/v1" },

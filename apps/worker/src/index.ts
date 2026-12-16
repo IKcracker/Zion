@@ -6,12 +6,19 @@ import {
   portSchema,
   z,
 } from "@zion/config";
-import { createPool, createPrivilegedDatabase, postgresCheck } from "@zion/database";
+import { createProvider } from "@zion/ai";
+import {
+  createPool,
+  createPrivilegedDatabase,
+  createScopedDatabase,
+  postgresCheck,
+} from "@zion/database";
 import { mcpEnvShape, mcpRuntime } from "@zion/mcp/env";
 import { closeOnSignals, createServer } from "@zion/http";
 import { createQueue, createRedis, redisCheck } from "@zion/queue";
 import { Worker } from "bullmq";
 import { knowledgeHandlers } from "./knowledge";
+import { supportHandlers } from "./support";
 import { dispatch, mcpHandlers, registry } from "./processors";
 
 const env = parseEnv(
@@ -34,7 +41,10 @@ const env = parseEnv(
 const connection = createRedis(env.REDIS_URL);
 const pool = env.DATABASE_URL ? createPool(env.DATABASE_URL, { max: 4 }) : undefined;
 const ingestionQueue = pool ? createQueue("knowledge-ingestion", connection) : undefined;
-if (pool && ingestionQueue) {
+const investigationQueue = pool ? createQueue("ticket-investigation", connection) : undefined;
+const syncQueue = pool ? createQueue("integration-sync", connection) : undefined;
+const simulatedEnabled = env.ZION_ENABLE_SIMULATED_AI && env.NODE_ENV !== "production";
+if (pool && ingestionQueue && investigationQueue && syncQueue) {
   // Privileged worker: explicit per-record scope in mcp-health.ts and @zion/knowledge (no RLS).
   const runtime = mcpRuntime(env);
   registry["mcp-health"] = mcpHandlers({ pool, vault: runtime.vault, fetch: runtime.fetch });
@@ -42,8 +52,24 @@ if (pool && ingestionQueue) {
     db: createPrivilegedDatabase(pool),
     queue: ingestionQueue,
     vault: runtime.vault,
-    simulatedEnabled: env.ZION_ENABLE_SIMULATED_AI && env.NODE_ENV !== "production",
+    simulatedEnabled,
   });
+  // Support (D-044): reads and tool calls run as the requesting person under RLS; results are
+  // written privileged and scoped to the claimed record.
+  const scoped = createScopedDatabase(pool);
+  const support = supportHandlers(
+    {
+      db: scoped,
+      privileged: createPrivilegedDatabase(pool),
+      vault: runtime.vault,
+      mcp: { db: scoped, vault: runtime.vault, fetch: runtime.fetch },
+      createProvider,
+      simulatedEnabled,
+    },
+    { investigation: investigationQueue, sync: syncQueue },
+  );
+  registry["ticket-investigation"] = support.investigation;
+  registry["integration-sync"] = support.sync;
 }
 
 const health = await createServer({
@@ -101,10 +127,18 @@ await ingestionQueue?.upsertJobScheduler(
   { name: "knowledge.sweep", opts: { attempts: 1 } },
 );
 
+await investigationQueue?.upsertJobScheduler(
+  "support.sweep",
+  { every: 5 * 60 * 1000 },
+  { name: "support.sweep", opts: { attempts: 1 } },
+);
+
 closeOnSignals(health, async () => {
   await Promise.all(workers.map((worker) => worker.close()));
   await healthQueue?.close();
   await ingestionQueue?.close();
+  await investigationQueue?.close();
+  await syncQueue?.close();
   await pool?.end();
   connection.disconnect();
 });

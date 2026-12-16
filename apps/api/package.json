@@ -1,6 +1,6 @@
 {
   "name": "@zion/api",
-  "version": "0.4.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,10 +15,12 @@
     "@zion/config": "workspace:*",
     "@zion/database": "workspace:*",
     "@zion/http": "workspace:*",
+    "@zion/integrations": "workspace:*",
     "@zion/knowledge": "workspace:*",
     "@zion/mcp": "workspace:*",
     "@zion/queue": "workspace:*",
     "@zion/security": "workspace:*",
+    "@zion/support": "workspace:*",
     "@zion/validators": "workspace:*",
     "fastify": "^5.12.9",
     "tsx": "^4.23.16",

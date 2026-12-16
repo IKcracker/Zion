@@ -145,7 +145,7 @@ interface VersionSource {
 }
 
 /** Validates the content, stores the original privately and queues indexing. */
-async function addVersion(
+export async function addVersion(
   tx: Queryable,
   userId: string,
   doc: {
