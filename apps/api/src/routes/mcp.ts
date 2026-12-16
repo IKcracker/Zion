@@ -70,7 +70,7 @@ const APPROVAL_COLUMNS = `a.id, a.organisation_id, a.project_id, a.environment_i
   a.expires_at, a.decided_by, a.decided_at, a.rejection_reason, a.created_at,
   t.namespaced_name as tool_name, pj.name as project_name, e.name as environment_name,
   e.kind as environment_kind, rp.full_name as requested_by_name, rp.email as requested_by_email,
-  dp.full_name as decided_by_name`;
+  dp.full_name as decided_by_name, a.agent_run_id, a.workflow_run_id`;
 const APPROVAL_FROM = `from public.approval_requests a
   join public.mcp_tools t on t.id = a.tool_id
   join public.projects pj on pj.id = a.project_id
@@ -603,6 +603,7 @@ export async function mcpRoutes(app: FastifyInstance, deps: ApiDeps) {
         approverId: userId,
         requesterId: String(row.requestedBy ?? ""),
         environmentKind: String(row.environmentKind),
+        automated: Boolean(row.agentRunId || row.workflowRunId),
       }).ok,
   });
 
@@ -653,9 +654,26 @@ export async function mcpRoutes(app: FastifyInstance, deps: ApiDeps) {
     );
   });
 
+  // An approval raised by an agent or workflow run resumes that run in the worker (D-054).
+  const resume = async (result: { agentRunId?: string | null; workflowRunId?: string | null }) => {
+    try {
+      if (result.agentRunId)
+        await deps.automation.enqueue({ name: "agent.run", id: result.agentRunId });
+      else if (result.workflowRunId) {
+        await deps.automation.enqueue({ name: "workflow.advance", id: result.workflowRunId });
+      }
+    } catch (error) {
+      app.log.warn({ err: (error as Error).message }, "automation resume not queued");
+    }
+    return result;
+  };
+
   app.post("/approvals/:id/approve", async (request) => {
     const { id } = params.parse(request.params);
-    return ok(request, await decideApproval(mcp, callerOf(request), id, { approve: true }));
+    return ok(
+      request,
+      await resume(await decideApproval(mcp, callerOf(request), id, { approve: true })),
+    );
   });
 
   app.post("/approvals/:id/reject", async (request) => {
@@ -663,10 +681,12 @@ export async function mcpRoutes(app: FastifyInstance, deps: ApiDeps) {
     const input = rejectApprovalSchema.parse(request.body ?? {});
     return ok(
       request,
-      await decideApproval(mcp, callerOf(request), id, {
-        approve: false,
-        reason: input.reason ?? undefined,
-      }),
+      await resume(
+        await decideApproval(mcp, callerOf(request), id, {
+          approve: false,
+          reason: input.reason ?? undefined,
+        }),
+      ),
     );
   });
 

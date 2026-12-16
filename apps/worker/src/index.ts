@@ -19,6 +19,7 @@ import { createQueue, createRedis, redisCheck } from "@zion/queue";
 import { Worker } from "bullmq";
 import { knowledgeHandlers } from "./knowledge";
 import { supportHandlers } from "./support";
+import { automationDeps, automationHandlers } from "./automation";
 import { dispatch, mcpHandlers, registry } from "./processors";
 
 const env = parseEnv(
@@ -43,8 +44,10 @@ const pool = env.DATABASE_URL ? createPool(env.DATABASE_URL, { max: 4 }) : undef
 const ingestionQueue = pool ? createQueue("knowledge-ingestion", connection) : undefined;
 const investigationQueue = pool ? createQueue("ticket-investigation", connection) : undefined;
 const syncQueue = pool ? createQueue("integration-sync", connection) : undefined;
+const agentQueue = pool ? createQueue("ai-execution", connection) : undefined;
+const workflowQueue = pool ? createQueue("workflow-execution", connection) : undefined;
 const simulatedEnabled = env.ZION_ENABLE_SIMULATED_AI && env.NODE_ENV !== "production";
-if (pool && ingestionQueue && investigationQueue && syncQueue) {
+if (pool && ingestionQueue && investigationQueue && syncQueue && agentQueue && workflowQueue) {
   // Privileged worker: explicit per-record scope in mcp-health.ts and @zion/knowledge (no RLS).
   const runtime = mcpRuntime(env);
   registry["mcp-health"] = mcpHandlers({ pool, vault: runtime.vault, fetch: runtime.fetch });
@@ -57,19 +60,31 @@ if (pool && ingestionQueue && investigationQueue && syncQueue) {
   // Support (D-044): reads and tool calls run as the requesting person under RLS; results are
   // written privileged and scoped to the claimed record.
   const scoped = createScopedDatabase(pool);
-  const support = supportHandlers(
-    {
-      db: scoped,
-      privileged: createPrivilegedDatabase(pool),
-      vault: runtime.vault,
-      mcp: { db: scoped, vault: runtime.vault, fetch: runtime.fetch },
-      createProvider,
-      simulatedEnabled,
-    },
-    { investigation: investigationQueue, sync: syncQueue },
-  );
+  const supportDeps = {
+    db: scoped,
+    privileged: createPrivilegedDatabase(pool),
+    vault: runtime.vault,
+    mcp: { db: scoped, vault: runtime.vault, fetch: runtime.fetch },
+    createProvider,
+    simulatedEnabled,
+  };
+  const support = supportHandlers(supportDeps, {
+    investigation: investigationQueue,
+    sync: syncQueue,
+  });
   registry["ticket-investigation"] = support.investigation;
   registry["integration-sync"] = support.sync;
+  // Agents and workflows (D-051): same split — act as the run-as person, record state privileged.
+  const automation = automationHandlers(
+    automationDeps(supportDeps, {
+      "ai-execution": agentQueue,
+      "workflow-execution": workflowQueue,
+      "ticket-investigation": investigationQueue,
+      "integration-sync": syncQueue,
+    }),
+  );
+  registry["ai-execution"] = automation.agents;
+  registry["workflow-execution"] = automation.workflows;
 }
 
 const health = await createServer({
@@ -133,12 +148,20 @@ await investigationQueue?.upsertJobScheduler(
   { name: "support.sweep", opts: { attempts: 1 } },
 );
 
+await workflowQueue?.upsertJobScheduler(
+  "automation.tick",
+  { every: 15 * 1000 },
+  { name: "automation.tick", opts: { attempts: 1 } },
+);
+
 closeOnSignals(health, async () => {
   await Promise.all(workers.map((worker) => worker.close()));
   await healthQueue?.close();
   await ingestionQueue?.close();
   await investigationQueue?.close();
   await syncQueue?.close();
+  await agentQueue?.close();
+  await workflowQueue?.close();
   await pool?.end();
   connection.disconnect();
 });

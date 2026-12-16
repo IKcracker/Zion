@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@zion/agents": "workspace:*",
     "@zion/ai": "workspace:*",
     "@zion/config": "workspace:*",
     "@zion/database": "workspace:*",
@@ -20,6 +21,7 @@
     "@zion/security": "workspace:*",
     "@zion/support": "workspace:*",
     "@zion/types": "workspace:*",
+    "@zion/workflows": "workspace:*",
     "bullmq": "^6.7.14",
     "tsx": "^4.23.16"
   },

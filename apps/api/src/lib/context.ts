@@ -1,5 +1,6 @@
 import type { TokenVerifier } from "@zion/auth";
 import type { PrivilegedDatabase, ScopedDatabase } from "@zion/database";
+import type { AutomationJob } from "@zion/agents";
 import type { AIServiceDeps } from "@zion/ai";
 import type { HttpOptions } from "@zion/integrations";
 import type { McpServiceDeps } from "@zion/mcp";
@@ -23,6 +24,8 @@ export interface ApiDeps {
   knowledge: { enqueue(jobId: string): Promise<boolean> };
   /** Support engine: queues worker jobs; `http` reaches fake GitHub / Zoho in tests. */
   support: { enqueue(job: SupportJob): Promise<boolean>; http?: HttpOptions };
+  /** Agents and workflows: queues run jobs for the worker; resolves false without a queue. */
+  automation: { enqueue(job: AutomationJob): Promise<boolean> };
 }
 
 /**

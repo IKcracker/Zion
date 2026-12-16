@@ -1,3 +1,4 @@
+import { AUTOMATION_JOB_ATTEMPTS, AUTOMATION_JOB_QUEUE } from "@zion/agents";
 import { createProvider, type AIServiceDeps } from "@zion/ai";
 import { createTokenVerifier, TokenError, type TokenVerifier } from "@zion/auth";
 import {
@@ -18,13 +19,14 @@ import { mapDatabaseError } from "./lib/db-errors";
 import { clientRoutes } from "./routes/clients";
 import { organisationRoutes } from "./routes/organisations";
 import { aiRoutes } from "./routes/ai";
+import { automationRoutes } from "./routes/automation";
 import { knowledgeRoutes } from "./routes/knowledge";
 import { mcpRoutes } from "./routes/mcp";
 import { projectRoutes } from "./routes/projects";
 import { supportRoutes } from "./routes/support";
 import { webhookRoutes } from "./routes/webhooks";
 
-export const API_VERSION = "0.6.0";
+export const API_VERSION = "0.7.0";
 
 export interface BuildApiOptions {
   logging?: boolean;
@@ -40,6 +42,8 @@ export interface BuildApiOptions {
   knowledge?: ApiDeps["knowledge"];
   /** Injected in tests: record support jobs instead of queueing them; fake GitHub / Zoho. */
   support?: Partial<ApiDeps["support"]>;
+  /** Injected in tests: record agent and workflow jobs instead of queueing them. */
+  automation?: ApiDeps["automation"];
   /** Injected in tests (PGlite); otherwise built from DATABASE_URL. Used only by webhooks. */
   privileged?: PrivilegedDatabase;
 }
@@ -107,6 +111,27 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
       }),
     http: options.support?.http,
   };
+  // Agent and workflow jobs carry ids only; handlers claim runs by status and lease (D-057).
+  const automationQueues = redis
+    ? {
+        "ai-execution": createQueue("ai-execution", redis),
+        "workflow-execution": createQueue("workflow-execution", redis),
+      }
+    : undefined;
+  const automation: ApiDeps["automation"] = options.automation ?? {
+    async enqueue({ name, id }) {
+      if (!automationQueues) return false;
+      await automationQueues[AUTOMATION_JOB_QUEUE[name]].add(
+        name,
+        { id },
+        {
+          attempts: AUTOMATION_JOB_ATTEMPTS[name],
+          backoff: { type: "exponential", delay: 5000 },
+        },
+      );
+      return true;
+    },
+  };
   const privileged = options.privileged ?? (pool ? createPrivilegedDatabase(pool) : null);
   const runtime = { ...mcpRuntime(env), ...options.mcp };
 
@@ -114,6 +139,8 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
     await ingestionQueue?.close();
     await supportQueues?.["ticket-investigation"].close();
     await supportQueues?.["integration-sync"].close();
+    await automationQueues?.["ai-execution"].close();
+    await automationQueues?.["workflow-execution"].close();
     await pool?.end();
     redis?.disconnect();
   });
@@ -163,6 +190,7 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
           },
           knowledge,
           support,
+          automation,
         };
         await organisationRoutes(secured, deps);
         await clientRoutes(secured, deps);
@@ -171,6 +199,7 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
         await aiRoutes(secured, deps);
         await knowledgeRoutes(secured, deps);
         await supportRoutes(secured, deps);
+        await automationRoutes(secured, deps);
       });
     },
     { prefix: "/api/v1" },

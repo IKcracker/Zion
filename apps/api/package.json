@@ -1,6 +1,6 @@
 {
   "name": "@zion/api",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@zion/agents": "workspace:*",
     "@zion/ai": "workspace:*",
     "@zion/auth": "workspace:*",
     "@zion/config": "workspace:*",
@@ -22,6 +23,7 @@
     "@zion/security": "workspace:*",
     "@zion/support": "workspace:*",
     "@zion/validators": "workspace:*",
+    "@zion/workflows": "workspace:*",
     "fastify": "^5.12.9",
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
