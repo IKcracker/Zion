@@ -32,7 +32,8 @@ export function transition(
   context: { checkoutPlan?: string | null; planFromCode?: string | null; now?: Date },
 ): Transition {
   const now = context.now ?? new Date();
-  if (event.type === "ignored") return { outcome: "ignored", detail: `Not used: ${event.rawType}.` };
+  if (event.type === "ignored")
+    return { outcome: "ignored", detail: `Not used: ${event.rawType}.` };
   if (
     current.providerUpdatedAt &&
     current.provider === event.provider &&

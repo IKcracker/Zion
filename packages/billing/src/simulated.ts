@@ -39,9 +39,7 @@ export type SimulatedPayload = z.input<typeof payloadSchema>;
 export class SimulatedBillingProvider implements BillingProvider {
   readonly kind = "simulated" as const;
 
-  constructor(
-    private readonly options: { secret: string; appUrl: string; now?: () => Date },
-  ) {
+  constructor(private readonly options: { secret: string; appUrl: string; now?: () => Date }) {
     if (options.secret.length < 16) {
       throw new BillingError("The simulated billing secret is too short.", "configuration");
     }
@@ -68,7 +66,9 @@ export class SimulatedBillingProvider implements BillingProvider {
   }
 
   /** A signed webhook delivery, as the provider would send it. */
-  sign(payload: Omit<SimulatedPayload, "id" | "occurredAt"> & { id?: string; occurredAt?: string }) {
+  sign(
+    payload: Omit<SimulatedPayload, "id" | "occurredAt"> & { id?: string; occurredAt?: string },
+  ) {
     const body = JSON.stringify({
       id: payload.id ?? `sim_evt_${randomUUID()}`,
       occurredAt: payload.occurredAt ?? this.now().toISOString(),

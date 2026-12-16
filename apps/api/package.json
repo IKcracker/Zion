@@ -1,6 +1,6 @@
 {
   "name": "@zion/api",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,12 +13,14 @@
     "@zion/agents": "workspace:*",
     "@zion/ai": "workspace:*",
     "@zion/auth": "workspace:*",
+    "@zion/billing": "workspace:*",
     "@zion/config": "workspace:*",
     "@zion/database": "workspace:*",
     "@zion/http": "workspace:*",
     "@zion/integrations": "workspace:*",
     "@zion/knowledge": "workspace:*",
     "@zion/mcp": "workspace:*",
+    "@zion/operations": "workspace:*",
     "@zion/queue": "workspace:*",
     "@zion/security": "workspace:*",
     "@zion/support": "workspace:*",

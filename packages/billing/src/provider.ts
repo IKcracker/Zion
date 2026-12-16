@@ -66,7 +66,10 @@ export interface BillingProvider {
   getSubscription(externalId: string): Promise<SubscriptionResult | null>;
   cancelSubscription(externalId: string, token?: string | null): Promise<void>;
   /** Verifies the signature over the exact bytes received, then normalises the event. */
-  verifyWebhook(payload: Buffer, headers: Record<string, string | undefined>): Promise<BillingEvent>;
+  verifyWebhook(
+    payload: Buffer,
+    headers: Record<string, string | undefined>,
+  ): Promise<BillingEvent>;
   /** Plan key for a provider plan code. */
   planKeyFor(code: string | undefined): string | null;
 }

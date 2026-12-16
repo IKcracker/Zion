@@ -846,3 +846,85 @@ export const notificationPreferencesSchema = z.object({
   organisationId: idSchema,
   muted: z.array(z.enum(NOTIFICATION_KINDS)),
 });
+
+// ───────────────────────────── Phase 7: commercial launch ─────────────────────────────
+
+const ianaZone = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine((tz) => {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Unknown time zone.");
+
+export const checkoutSchema = z.object({
+  planKey: z.string().regex(/^[a-z][a-z0-9_]{1,30}$/),
+});
+
+export const generateReportSchema = z.object({
+  /** Period ending now. */
+  days: z.coerce.number().int().min(1).max(92).default(7),
+  title: z.string().trim().min(1).max(200).optional(),
+  aiSummary: z.boolean().default(false),
+});
+
+export const REPORT_FREQUENCIES = ["daily", "weekly", "monthly"] as const;
+const scheduleFields = {
+  name: z.string().trim().min(1).max(120),
+  frequency: z.enum(REPORT_FREQUENCIES),
+  timeOfDay: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)."),
+  timezone: ianaZone,
+  dayOfWeek: z.coerce.number().int().min(0).max(6).nullable().default(null),
+  dayOfMonth: z.coerce.number().int().min(1).max(28).nullable().default(null),
+  recipients: z.array(idSchema).max(50).default([]),
+  aiSummary: z.boolean().default(false),
+  active: z.boolean().default(true),
+};
+const scheduleRules = <
+  T extends z.ZodType<{
+    frequency?: string;
+    dayOfWeek?: number | null;
+    dayOfMonth?: number | null;
+  }>,
+>(
+  schema: T,
+) =>
+  schema.superRefine((s, ctx) => {
+    if (s.frequency === "weekly" && (s.dayOfWeek ?? null) === null)
+      ctx.addIssue({ code: "custom", path: ["dayOfWeek"], message: "Choose a day of the week." });
+    if (s.frequency === "monthly" && (s.dayOfMonth ?? null) === null)
+      ctx.addIssue({ code: "custom", path: ["dayOfMonth"], message: "Choose a day of the month." });
+  });
+export const reportScheduleSchema = scheduleRules(z.object(scheduleFields));
+export const updateReportScheduleSchema = z.object(scheduleFields).partial();
+
+export const listReportsQuery = z.object({
+  organisationId: idSchema,
+  projectId: idSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export const dataExportSchema = z.discriminatedUnion("scope", [
+  z.object({ scope: z.literal("organisation"), organisationId: idSchema }),
+  z.object({ scope: z.literal("account") }),
+]);
+export const listExportsQuery = z.object({
+  scope: z.enum(["organisation", "account"]).default("organisation"),
+  organisationId: idSchema.optional(),
+});
+
+export const deleteAccountSchema = z.object({ confirmEmail: z.email().max(320) });
+
+export const FEEDBACK_KINDS = ["bug", "idea", "praise", "other"] as const;
+export const feedbackSchema = z.object({
+  organisationId: idSchema.optional(),
+  kind: z.enum(FEEDBACK_KINDS),
+  message: z.string().trim().min(1).max(4000),
+  page: z.string().trim().max(300).optional(),
+  rating: z.coerce.number().int().min(1).max(5).optional(),
+});

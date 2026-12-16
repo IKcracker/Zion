@@ -28,12 +28,15 @@ interface TriggerRow {
   nextRunAt: string | null;
   ownerStatus: string;
   runAs: string | null;
+  /** Paid, trialing or in grace (D-061); automations of lapsed organisations are skipped. */
+  billingActive: boolean;
 }
 
 const TRIGGER_SQL = `select t.id, t.organisation_id as "organisationId", t.project_id as "projectId",
   t.workflow_id as "workflowId", t.agent_id as "agentId", t.schedule, t.event_type as "eventType", t.filters,
   t.input_template as "inputTemplate", t.next_run_at as "nextRunAt",
-  coalesce(w.status::text, a.status::text) as "ownerStatus", coalesce(w.run_as, a.run_as) as "runAs"
+  coalesce(w.status::text, a.status::text) as "ownerStatus", coalesce(w.run_as, a.run_as) as "runAs",
+  private.subscription_active(t.organisation_id) as "billingActive"
   from public.automation_triggers t
   left join public.workflows w on w.id = t.workflow_id
   left join public.agents a on a.id = t.agent_id`;
@@ -49,7 +52,7 @@ async function start(
     payload: Record<string, unknown>;
   },
 ) {
-  if (trigger.ownerStatus !== "active" || !trigger.runAs) return false;
+  if (trigger.ownerStatus !== "active" || !trigger.runAs || !trigger.billingActive) return false;
   if (trigger.workflowId) {
     const run = await startWorkflowRun(deps.privileged, {
       workflowId: trigger.workflowId,

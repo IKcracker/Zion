@@ -431,14 +431,14 @@ export async function reportTick(deps: SupportDeps, now = new Date()) {
     let report: Awaited<ReturnType<typeof generateReport>>;
     try {
       report = await generateReport(deps, {
-      organisationId: s.organisationId,
-      projectId: s.projectId,
-      start: period.start,
-      end: period.end,
-      title: `${s.name} — ${slot.toISOString().slice(0, 10)}`,
-      scheduleId: s.id,
-      generatedBy: null,
-      aiAs: s.aiSummary ? s.createdBy : null,
+        organisationId: s.organisationId,
+        projectId: s.projectId,
+        start: period.start,
+        end: period.end,
+        title: `${s.name} — ${slot.toISOString().slice(0, 10)}`,
+        scheduleId: s.id,
+        generatedBy: null,
+        aiAs: s.aiSummary ? s.createdBy : null,
       });
     } catch {
       // One project's failure must not stop the others; the slot has moved on.

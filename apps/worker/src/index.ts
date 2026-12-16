@@ -7,6 +7,7 @@ import {
   z,
 } from "@zion/config";
 import { createProvider } from "@zion/ai";
+import { billingEnvShape, billingRuntime } from "@zion/billing";
 import {
   createPool,
   createPrivilegedDatabase,
@@ -20,6 +21,7 @@ import { Worker } from "bullmq";
 import { knowledgeHandlers } from "./knowledge";
 import { supportHandlers } from "./support";
 import { automationDeps, automationHandlers } from "./automation";
+import { commercialHandlers } from "./commercial";
 import { dispatch, mcpHandlers, registry } from "./processors";
 
 const env = parseEnv(
@@ -36,6 +38,7 @@ const env = parseEnv(
       .default("false")
       .transform((v) => v === "true"),
     ...mcpEnvShape,
+    ...billingEnvShape,
   }),
 );
 
@@ -46,6 +49,9 @@ const investigationQueue = pool ? createQueue("ticket-investigation", connection
 const syncQueue = pool ? createQueue("integration-sync", connection) : undefined;
 const agentQueue = pool ? createQueue("ai-execution", connection) : undefined;
 const workflowQueue = pool ? createQueue("workflow-execution", connection) : undefined;
+const reportQueue = pool ? createQueue("scheduled-reports", connection) : undefined;
+const billingQueue = pool ? createQueue("billing-events", connection) : undefined;
+const maintenanceQueue = pool ? createQueue("maintenance", connection) : undefined;
 const simulatedEnabled = env.ZION_ENABLE_SIMULATED_AI && env.NODE_ENV !== "production";
 if (pool && ingestionQueue && investigationQueue && syncQueue && agentQueue && workflowQueue) {
   // Privileged worker: explicit per-record scope in mcp-health.ts and @zion/knowledge (no RLS).
@@ -85,11 +91,16 @@ if (pool && ingestionQueue && investigationQueue && syncQueue && agentQueue && w
   );
   registry["ai-execution"] = automation.agents;
   registry["workflow-execution"] = automation.workflows;
+  // Reports, billing housekeeping, retention and exports (D-060 … D-064).
+  const commercial = commercialHandlers(supportDeps, billingRuntime(env));
+  registry["scheduled-reports"] = commercial.reports;
+  registry["billing-events"] = commercial.billing;
+  registry["maintenance"] = commercial.maintenance;
 }
 
 const health = await createServer({
   service: "worker",
-  version: "0.1.0",
+  version: "0.8.0",
   logLevel: env.LOG_LEVEL,
   healthChecks: { redis: redisCheck(connection), database: pool ? postgresCheck(pool) : null },
 });
@@ -154,6 +165,22 @@ await workflowQueue?.upsertJobScheduler(
   { name: "automation.tick", opts: { attempts: 1 } },
 );
 
+await reportQueue?.upsertJobScheduler(
+  "reports.tick",
+  { every: 5 * 60 * 1000 },
+  { name: "reports.tick", opts: { attempts: 1 } },
+);
+await billingQueue?.upsertJobScheduler(
+  "billing.tick",
+  { every: 30 * 60 * 1000 },
+  { name: "billing.tick", opts: { attempts: 1 } },
+);
+await maintenanceQueue?.upsertJobScheduler(
+  "maintenance.tick",
+  { every: 60 * 60 * 1000 },
+  { name: "maintenance.tick", opts: { attempts: 1 } },
+);
+
 closeOnSignals(health, async () => {
   await Promise.all(workers.map((worker) => worker.close()));
   await healthQueue?.close();
@@ -162,6 +189,9 @@ closeOnSignals(health, async () => {
   await syncQueue?.close();
   await agentQueue?.close();
   await workflowQueue?.close();
+  await reportQueue?.close();
+  await billingQueue?.close();
+  await maintenanceQueue?.close();
   await pool?.end();
   connection.disconnect();
 });

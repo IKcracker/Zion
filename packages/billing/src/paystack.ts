@@ -80,13 +80,18 @@ export class PaystackProvider implements BillingProvider {
   async createCheckout(input: CheckoutInput): Promise<CheckoutResult> {
     const plan = this.options.planCodes[input.planKey];
     if (!plan) {
-      throw new BillingError(`No Paystack plan code is configured for "${input.planKey}".`, "configuration");
+      throw new BillingError(
+        `No Paystack plan code is configured for "${input.planKey}".`,
+        "configuration",
+      );
     }
     // A customer code first, so subscription events can be matched even if they arrive before
     // the payment event.
     let externalCustomerId: string | undefined;
     try {
-      externalCustomerId = str((await this.call("POST", "/customer", { email: input.email })).customer_code);
+      externalCustomerId = str(
+        (await this.call("POST", "/customer", { email: input.email })).customer_code,
+      );
     } catch {
       externalCustomerId = undefined;
     }

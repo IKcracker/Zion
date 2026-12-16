@@ -194,6 +194,20 @@ export async function budgetState(
   organisationId: string,
   projectId: string,
 ): Promise<BudgetState> {
+  // A lapsed subscription stops chargeable execution before any budget applies (D-061).
+  const billing = await row<{ active: boolean }>(
+    tx,
+    "select private.subscription_active($1) as active",
+    [organisationId],
+  );
+  if (billing && !billing.active) {
+    return {
+      exceeded: true,
+      message:
+        "This organisation's subscription is not active. The owner can choose a plan in Billing.",
+      warnings: [],
+    };
+  }
   const limits = await rows<{ projectId: string | null; monthly: string; warn: number }>(
     tx,
     `select project_id as "projectId", monthly_cost_usd as monthly, warn_percent as warn

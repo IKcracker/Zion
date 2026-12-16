@@ -31,6 +31,7 @@ export type ErrorCode =
   | "EGRESS_BLOCKED"
   | "INVALID_ARGUMENTS"
   | "BUDGET_EXCEEDED"
+  | "PLAN_LIMIT"
   | "AI_PROVIDER_ERROR";
 
 export type DependencyStatus = "ok" | "error" | "not_configured";

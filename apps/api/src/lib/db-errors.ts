@@ -39,6 +39,13 @@ export function mapDatabaseError(error: unknown): HttpError | undefined {
       );
     case "P0002":
       return new HttpError(404, "NOT_FOUND", safeMessage(message, "Resource not found."));
+    // Plan limits and inactive subscriptions (D-061); the trigger messages are written for users.
+    case "ZB402":
+      return new HttpError(
+        402,
+        "PLAN_LIMIT",
+        message.slice(0, 300) || "Your plan does not allow this.",
+      );
     case "28000":
       return new HttpError(401, "UNAUTHENTICATED", "Authentication required.");
     default:

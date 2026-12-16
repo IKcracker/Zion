@@ -1355,15 +1355,18 @@ export async function supportRoutes(app: FastifyInstance, deps: ApiDeps) {
     const { id } = params.parse(request.params);
     return ok(
       request,
-      await scoped(request, (tx) =>
-        many(
+      await scoped(request, async (tx) => {
+        // An integration the caller cannot see is 404, like every other route (found by the
+        // Phase 7 cross-tenant sweep; RLS already hid its deliveries).
+        await loadIntegration(tx, id);
+        return many(
           tx,
           `select w.id, w.delivery_id, w.event, w.status, w.ticket_id, t.number as ticket_number, w.received_at
            from public.webhook_deliveries w left join public.support_tickets t on t.id = w.ticket_id
            where w.integration_id = $1 order by w.received_at desc limit 50`,
           [id],
-        ),
-      ),
+        );
+      }),
     );
   });
 

@@ -1,6 +1,8 @@
 import type { TokenVerifier } from "@zion/auth";
 import type { PrivilegedDatabase, ScopedDatabase } from "@zion/database";
 import type { AutomationJob } from "@zion/agents";
+import type { BillingRuntime } from "@zion/billing";
+import type { OperationsJob } from "@zion/operations";
 import type { AIServiceDeps } from "@zion/ai";
 import type { HttpOptions } from "@zion/integrations";
 import type { McpServiceDeps } from "@zion/mcp";
@@ -26,6 +28,12 @@ export interface ApiDeps {
   support: { enqueue(job: SupportJob): Promise<boolean>; http?: HttpOptions };
   /** Agents and workflows: queues run jobs for the worker; resolves false without a queue. */
   automation: { enqueue(job: AutomationJob): Promise<boolean> };
+  /** Billing, report and privacy work that has no session (scoped explicitly); null without a database. */
+  privileged: PrivilegedDatabase | null;
+  /** Payment providers and which one runs checkout (D-060). */
+  billing: BillingRuntime;
+  /** Data exports and other operations jobs; resolves false without a queue. */
+  operations: { enqueue(job: OperationsJob): Promise<boolean> };
 }
 
 /**

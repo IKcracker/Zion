@@ -1,5 +1,6 @@
 import { AUTOMATION_JOB_ATTEMPTS, AUTOMATION_JOB_QUEUE } from "@zion/agents";
 import { createProvider, type AIServiceDeps } from "@zion/ai";
+import { billingRuntime, type BillingRuntime } from "@zion/billing";
 import { createTokenVerifier, TokenError, type TokenVerifier } from "@zion/auth";
 import {
   createPool,
@@ -11,6 +12,7 @@ import {
 } from "@zion/database";
 import { createServer, HttpError, ok, unauthenticated } from "@zion/http";
 import { mcpRuntime } from "@zion/mcp/env";
+import { OPERATIONS_JOB_QUEUE } from "@zion/operations";
 import { createQueue, createRedis, redisCheck } from "@zion/queue";
 import { SUPPORT_JOB_ATTEMPTS, SUPPORT_JOB_QUEUE } from "@zion/support";
 import type { ApiEnv } from "./env";
@@ -20,13 +22,16 @@ import { clientRoutes } from "./routes/clients";
 import { organisationRoutes } from "./routes/organisations";
 import { aiRoutes } from "./routes/ai";
 import { automationRoutes } from "./routes/automation";
+import { billingRoutes, billingWebhookRoutes, publicRoutes } from "./routes/billing";
 import { knowledgeRoutes } from "./routes/knowledge";
 import { mcpRoutes } from "./routes/mcp";
+import { privacyRoutes } from "./routes/privacy";
 import { projectRoutes } from "./routes/projects";
+import { reportRoutes } from "./routes/reports";
 import { supportRoutes } from "./routes/support";
 import { webhookRoutes } from "./routes/webhooks";
 
-export const API_VERSION = "0.7.0";
+export const API_VERSION = "0.8.0";
 
 export interface BuildApiOptions {
   logging?: boolean;
@@ -46,6 +51,12 @@ export interface BuildApiOptions {
   automation?: ApiDeps["automation"];
   /** Injected in tests (PGlite); otherwise built from DATABASE_URL. Used only by webhooks. */
   privileged?: PrivilegedDatabase;
+  /** Injected in tests: providers and the checkout provider (default: from the environment). */
+  billing?: BillingRuntime;
+  /** Injected in tests: record operations jobs instead of queueing them. */
+  operations?: ApiDeps["operations"];
+  /** Tests: sees every route as it is registered (the cross-tenant sweep, ZION-111). */
+  onRoute?: (route: { method: string | string[]; url: string }) => void;
 }
 
 const notConfigured = (what: string) =>
@@ -82,6 +93,11 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
       redis: redis ? redisCheck(redis) : null,
     },
   });
+
+  if (options.onRoute) {
+    const listener = options.onRoute;
+    app.addHook("onRoute", (route) => listener({ method: route.method, url: route.url }));
+  }
 
   const ingestionQueue = redis ? createQueue("knowledge-ingestion", redis) : undefined;
   const knowledge: ApiDeps["knowledge"] = options.knowledge ?? {
@@ -132,6 +148,20 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
       return true;
     },
   };
+  // Data exports carry the export id as job id, so a repeated request cannot queue it twice.
+  const operationsQueues = redis ? { maintenance: createQueue("maintenance", redis) } : undefined;
+  const operations: ApiDeps["operations"] = options.operations ?? {
+    async enqueue(job) {
+      if (!operationsQueues || OPERATIONS_JOB_QUEUE[job.name] !== "maintenance") return false;
+      await operationsQueues.maintenance.add(job.name, "id" in job ? { id: job.id } : {}, {
+        jobId: "id" in job ? `${job.name}:${job.id}` : undefined,
+        attempts: 3,
+        backoff: { type: "exponential", delay: 10_000 },
+      });
+      return true;
+    },
+  };
+  const billing = options.billing ?? billingRuntime(env);
   const privileged = options.privileged ?? (pool ? createPrivilegedDatabase(pool) : null);
   const runtime = { ...mcpRuntime(env), ...options.mcp };
 
@@ -141,6 +171,7 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
     await supportQueues?.["integration-sync"].close();
     await automationQueues?.["ai-execution"].close();
     await automationQueues?.["workflow-execution"].close();
+    await operationsQueues?.maintenance.close();
     await pool?.end();
     redis?.disconnect();
   });
@@ -155,6 +186,11 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
       await v1.register(async (hooks) => {
         await webhookRoutes(hooks, { privileged, vault: runtime.vault, support });
       });
+      // Payment provider webhooks (signature) and public plan and sign-up information.
+      await v1.register(async (hooks) => {
+        await billingWebhookRoutes(hooks, { privileged, billing });
+      });
+      await publicRoutes(v1, { privileged, billing });
 
       // Everything else under /api/v1 requires a verified Supabase access token.
       await v1.register(async (secured) => {
@@ -191,6 +227,9 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
           knowledge,
           support,
           automation,
+          privileged,
+          billing,
+          operations,
         };
         await organisationRoutes(secured, deps);
         await clientRoutes(secured, deps);
@@ -200,6 +239,9 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
         await knowledgeRoutes(secured, deps);
         await supportRoutes(secured, deps);
         await automationRoutes(secured, deps);
+        await billingRoutes(secured, deps);
+        await reportRoutes(secured, deps);
+        await privacyRoutes(secured, deps);
       });
     },
     { prefix: "/api/v1" },

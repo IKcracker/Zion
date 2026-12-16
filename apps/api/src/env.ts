@@ -7,6 +7,7 @@ import {
   portSchema,
   z,
 } from "@zion/config";
+import { billingEnvShape } from "@zion/billing";
 import { mcpEnvShape } from "@zion/mcp/env";
 
 export const apiEnvSchema = baseServerEnvSchema.extend({
@@ -23,6 +24,7 @@ export const apiEnvSchema = baseServerEnvSchema.extend({
     z.string().min(32).optional(),
   ),
   ...mcpEnvShape,
+  ...billingEnvShape,
   /** Development only: offers the deterministic simulated AI provider (ignored in production). */
   ZION_ENABLE_SIMULATED_AI: z
     .enum(["true", "false"])

@@ -94,9 +94,10 @@ export async function buildExport(db: PrivilegedDatabase, exportId: string) {
       };
     } else {
       const profile = (
-        await db.query("select id, email, full_name, created_at from public.profiles where id = $1", [
-          claimed.requestedBy,
-        ])
+        await db.query(
+          "select id, email, full_name, created_at from public.profiles where id = $1",
+          [claimed.requestedBy],
+        )
       ).rows[0];
       const messages = await db.query(
         `select m.id, m.conversation_id, m.role, m.parts, m.created_at from public.ai_messages m
@@ -127,10 +128,10 @@ export async function buildExport(db: PrivilegedDatabase, exportId: string) {
     if (json.length > MAX_BYTES) throw new Error("The export is larger than 200 MB.");
     const file = gzipSync(json);
     await db.transaction(async (tx) => {
-      await tx.query(
-        "insert into private.data_export_files (export_id, content) values ($1, $2)",
-        [claimed.id, file],
-      );
+      await tx.query("insert into private.data_export_files (export_id, content) values ($1, $2)", [
+        claimed.id,
+        file,
+      ]);
       await tx.query(
         `update public.data_exports set status = 'ready', size_bytes = $2, sha256 = $3,
            expires_at = now() + make_interval(days => $4), completed_at = now() where id = $1`,
@@ -222,8 +223,8 @@ export async function deleteAccount(db: PrivilegedDatabase, userId: string) {
 
 /** Retention, expired exports, stuck exports and scheduled organisation deletions. */
 export async function maintenanceTick(db: PrivilegedDatabase) {
-  const retention = (await db.query<{ r: unknown }>("select private.apply_retention() as r")).rows[0]
-    ?.r;
+  const retention = (await db.query<{ r: unknown }>("select private.apply_retention() as r"))
+    .rows[0]?.r;
   const expired = await db.query(
     `update public.data_exports set status = 'expired' where status = 'ready' and expires_at <= now() returning id`,
   );

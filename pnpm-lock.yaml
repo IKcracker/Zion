@@ -218,6 +218,9 @@ importers:
       '@zion/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@zion/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@zion/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -236,6 +239,9 @@ importers:
       '@zion/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
+      '@zion/operations':
+        specifier: workspace:*
+        version: link:../../packages/operations
       '@zion/queue':
         specifier: workspace:*
         version: link:../../packages/queue
@@ -386,6 +392,9 @@ importers:
       '@zion/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@zion/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@zion/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -401,6 +410,9 @@ importers:
       '@zion/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
+      '@zion/operations':
+        specifier: workspace:*
+        version: link:../../packages/operations
       '@zion/queue':
         specifier: workspace:*
         version: link:../../packages/queue

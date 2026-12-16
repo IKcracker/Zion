@@ -557,6 +557,25 @@ begin
 end;
 $$;
 
+-- Append-only tables keep their rows when a person's account is deleted, but their references to
+-- that person are cleared (ON DELETE SET NULL). That cascade is an UPDATE, which the append-only
+-- guard refused, so no one with usage, comments or published versions could delete their account.
+-- The guard now allows an update that only clears values, made by the database itself (referential
+-- actions run as the table owner), never by a signed-in session.
+create or replace function private.prevent_mutation()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and current_user not in ('authenticated', 'anon') and not exists (
+    select 1 from jsonb_each(to_jsonb(new)) n
+    where n.value is distinct from (to_jsonb(old) -> n.key) and n.value <> 'null'::jsonb
+  ) then
+    return new;
+  end if;
+  raise exception '% on %.% is not allowed: table is append-only', tg_op, tg_table_schema, tg_table_name
+    using errcode = 'insufficient_privilege';
+end;
+$$;
+
 -- ───────────────────────────── Feature flags and private beta (ZION-113) ─────────────────────────────
 
 create table public.feature_flags (
@@ -654,8 +673,9 @@ create trigger audit after insert or update or delete on public.report_schedules
   for each row execute function private.audit_change();
 create trigger audit after insert or delete on public.reports
   for each row execute function private.audit_change();
+-- Account exports belong to no organisation, and the audit log is per organisation.
 create trigger audit after insert on public.data_exports
-  for each row execute function private.audit_change();
+  for each row when (new.organisation_id is not null) execute function private.audit_change();
 
 grant select on public.subscription_plans, public.plan_entitlements, public.feature_flags to authenticated;
 grant select (organisation_id, plan_key, status, provider, trial_ends_at, current_period_end, grace_ends_at,

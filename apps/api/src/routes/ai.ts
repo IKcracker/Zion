@@ -776,6 +776,47 @@ export async function aiRoutes(app: FastifyInstance, deps: ApiDeps) {
            group by provider_kind, model_name order by cost_usd desc`,
           [query.organisationId, query.projectId ?? null],
         );
+        // Expenditure breakdowns (ZION-103) over the same visible rows.
+        const since =
+          "u.organisation_id = $1 and u.created_at >= date_trunc('month', now()) and ($2::uuid is null or u.project_id = $2)";
+        const scopeArgs = [query.organisationId, query.projectId ?? null];
+        const [byClient, byPurpose, byUser, byAgent, daily] = await Promise.all([
+          many(
+            tx,
+            `select c.id as client_id, c.name as client_name, sum(u.cost_usd)::float8 as cost_usd, count(*)::int as calls
+             from public.ai_usage u join public.projects p on p.id = u.project_id join public.clients c on c.id = p.client_id
+             where ${since} group by c.id, c.name order by cost_usd desc`,
+            scopeArgs,
+          ),
+          many(
+            tx,
+            `select u.purpose, sum(u.cost_usd)::float8 as cost_usd, count(*)::int as calls from public.ai_usage u
+             where ${since} group by u.purpose order by cost_usd desc`,
+            scopeArgs,
+          ),
+          many(
+            tx,
+            `select u.user_id, coalesce(pr.full_name, pr.email, 'Former member') as user_name,
+               sum(u.cost_usd)::float8 as cost_usd, count(*)::int as calls
+             from public.ai_usage u left join public.profiles pr on pr.id = u.user_id
+             where ${since} group by u.user_id, pr.full_name, pr.email order by cost_usd desc limit 20`,
+            scopeArgs,
+          ),
+          many(
+            tx,
+            `select a.id as agent_id, a.name as agent_name, sum(u.cost_usd)::float8 as cost_usd, count(distinct r.id)::int as runs
+             from public.ai_usage u join public.agent_runs r on r.id = u.agent_run_id join public.agents a on a.id = r.agent_id
+             where ${since} group by a.id, a.name order by cost_usd desc limit 20`,
+            scopeArgs,
+          ),
+          many(
+            tx,
+            `select to_char(date_trunc('day', u.created_at at time zone 'UTC'), 'YYYY-MM-DD') as day,
+               sum(u.cost_usd)::float8 as cost_usd from public.ai_usage u
+             where ${since} group by 1 order by 1`,
+            scopeArgs,
+          ),
+        ]);
         const mine = await one<{ spend: number }>(
           tx,
           `select coalesce(sum(cost_usd), 0)::float8 as spend from public.ai_usage
@@ -798,6 +839,11 @@ export async function aiRoutes(app: FastifyInstance, deps: ApiDeps) {
           mySpend: mine?.spend ?? 0,
           projects,
           byModel,
+          byClient,
+          byPurpose,
+          byUser,
+          byAgent,
+          daily,
           limits,
           scope: can(role, "credentials.manage")
             ? "organisation"
