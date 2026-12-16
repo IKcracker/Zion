@@ -12,6 +12,18 @@ export function escapeWrapperTags(text: string): string {
   return text.replace(WRAPPER_TAG, "&lt;");
 }
 
+const ESCAPED_WRAPPER_TAG =
+  /&lt;(?=\/?\s*(?:evidence|tool_result|knowledge|knowledge_sources|attachment|ticket|input)\b)/gi;
+
+/**
+ * The reverse, for text a model copied out of an untrusted block and that Zion then uses as data
+ * (never as model context again): source code such as `<input type="text">` or `<Ticket />`
+ * reads `&lt;input …` inside the block, and a snippet quoted from it must match the real file.
+ */
+export function restoreWrapperTags(text: string): string {
+  return text.replace(ESCAPED_WRAPPER_TAG, "<");
+}
+
 /** `<tag attr="…" trust="untrusted">body</tag>` with the body's wrapper tags escaped. */
 export function untrustedBlock(
   tag: string,

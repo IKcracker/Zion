@@ -52,12 +52,20 @@ async function dump(
   const tables: Record<string, unknown[]> = {};
   for (const { column, value } of filters) {
     for (const t of await tablesWith(db, column)) {
-      const scoped = organisations && t.columns.includes("organisation_id");
+      // The organisations table is scoped by its own id. Rows whose organisation has since been
+      // deleted (organisation_id null) are the person's own and stay in.
+      const scope = !organisations
+        ? ""
+        : t.table === "organisations"
+          ? " and id = any($2::uuid[])"
+          : t.columns.includes("organisation_id")
+            ? " and (organisation_id is null or organisation_id = any($2::uuid[]))"
+            : "";
       const { rows } = await db.query(
         `select ${t.columns.map(ident).join(", ")} from public.${ident(t.table)}
-         where ${ident(column)} = $1${scoped ? " and organisation_id = any($2::uuid[])" : ""}
+         where ${ident(column)} = $1${scope}
          limit ${MAX_ROWS_PER_TABLE}`,
-        scoped ? [value, organisations] : [value],
+        scope ? [value, organisations] : [value],
       );
       if (rows.length === 0) continue;
       const key = filters.length > 1 ? `${t.table}.by_${column}` : t.table;

@@ -18,6 +18,7 @@ import {
   advanceWorkflowRun,
   automationTick,
   fireSchedules,
+  isTransient,
   supportTriageExample,
   type WorkflowDeps,
 } from "@zion/workflows";
@@ -445,5 +446,52 @@ describe("Phase 6 acceptance", () => {
     expect((await call("bob", "GET", `/organisations/${ids.org}/automation/summary`)).status).toBe(
       404,
     );
+
+    // Navigation badges and the dashboard: counts over what the caller can see, members only.
+    const attention = await call("alice", "GET", `/organisations/${ids.org}/attention`);
+    expect(attention.status).toBe(200);
+    for (const key of [
+      "unreadNotifications",
+      "toolApprovals",
+      "workflowApprovals",
+      "replyApprovals",
+      "codeProposals",
+      "openTickets",
+      "ticketsAwaitingReview",
+      "runningInvestigations",
+    ])
+      expect(attention.body.data[key]).toBeGreaterThanOrEqual(0);
+    expect((await call("bob", "GET", `/organisations/${ids.org}/attention`)).status).toBe(404);
+  });
+
+  it("retries a trigger after a passing failure and gives up on a refusal", () => {
+    expect(isTransient(Object.assign(new Error("deadlock detected"), { code: "40P01" }))).toBe(
+      true,
+    );
+    expect(isTransient(Object.assign(new Error("terminating"), { code: "57P01" }))).toBe(true);
+    expect(isTransient(new Error("Connection is closed."))).toBe(true); // the queue, no SQLSTATE
+    expect(isTransient(Object.assign(new Error("plan"), { code: "ZB402" }))).toBe(false);
+    expect(isTransient(Object.assign(new Error("denied"), { code: "42501" }))).toBe(false);
+  });
+
+  it("lets the person automations run as delete their account", async () => {
+    const before = await sql<{ n: number }>(
+      "select count(*)::int as n from public.agents where run_as = $1 or created_by = $1",
+      [users.mia!.id],
+    );
+    expect(before[0]!.n).toBeGreaterThan(0);
+    // The foreign keys clear her name from agents, workflows, runs, approvals and tool calls.
+    await sql("delete from auth.users where id = $1", [users.mia!.id]);
+    const left = await sql<{ n: number }>(
+      `select (select count(*) from public.agents where run_as = $1 or created_by = $1)
+            + (select count(*) from public.workflows where run_as = $1 or created_by = $1)
+            + (select count(*) from public.mcp_executions where requested_by = $1)
+            + (select count(*) from public.approval_requests where requested_by = $1)
+            + (select count(*) from public.ai_messages where created_by = $1) as n`,
+      [users.mia!.id],
+    );
+    expect(Number(left[0]!.n)).toBe(0);
+    // Her schedules no longer fire: nobody to run as until someone publishes again.
+    expect(await fireSchedules(deps, new Date(Date.now() + 3 * 60 * 60_000))).toBe(0);
   });
 });

@@ -1355,4 +1355,31 @@ export async function automationRoutes(app: FastifyInstance, deps: ApiDeps) {
       }),
     );
   });
+
+  /**
+   * What is waiting for a person in this organisation: counts for the navigation badges and the
+   * dashboard. Counted as the caller, so each number covers only the records they can see.
+   */
+  app.get("/organisations/:orgId/attention", async (request) => {
+    const { orgId } = orgParams.parse(request.params);
+    return ok(
+      request,
+      await scoped(request, async (tx) => {
+        await requireMember(tx, orgId);
+        return one(
+          tx,
+          `select
+             (select count(*)::int from public.notifications where organisation_id = $1 and read_at is null) as unread_notifications,
+             (select count(*)::int from public.approval_requests where organisation_id = $1 and status = 'pending') as tool_approvals,
+             (select count(*)::int from public.workflow_approvals where organisation_id = $1 and status = 'pending') as workflow_approvals,
+             (select count(*)::int from public.response_drafts where organisation_id = $1 and status = 'pending_approval') as reply_approvals,
+             (select count(*)::int from public.code_change_proposals where organisation_id = $1 and status = 'proposed') as code_proposals,
+             (select count(*)::int from public.support_tickets where organisation_id = $1 and status not in ('resolved', 'closed')) as open_tickets,
+             (select count(*)::int from public.support_tickets where organisation_id = $1 and status = 'awaiting_review') as tickets_awaiting_review,
+             (select count(*)::int from public.investigations where organisation_id = $1 and status in ('queued', 'running')) as running_investigations`,
+          [orgId],
+        );
+      }),
+    );
+  });
 }

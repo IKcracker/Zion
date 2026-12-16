@@ -1,4 +1,5 @@
 import { applyChange, checkRepositoryPath, IntegrationError } from "@zion/integrations";
+import { restoreWrapperTags } from "@zion/knowledge";
 
 import {
   githubClient,
@@ -16,6 +17,27 @@ import {
  */
 
 // ───────────────────────────── Approved replies ─────────────────────────────
+
+/**
+ * The model reads repository code inside an untrusted block, where a few tag names are escaped
+ * (`&lt;input`). If it copied that form and the file holds the real one, use the real one for both
+ * snippets; a file that does contain the escaped text is matched as written.
+ */
+export function sourceForm(file: string | null, original: string, proposed: string) {
+  const restored = {
+    original: restoreWrapperTags(original),
+    proposed: restoreWrapperTags(proposed),
+  };
+  if (file === null || (restored.original === original && restored.proposed === proposed))
+    return { original, proposed };
+  const lf = (text: string) => text.replace(/\r\n/g, "\n");
+  const text = lf(file);
+  const asWritten = (original && text.includes(lf(original))) || text.includes(lf(proposed));
+  const asSource =
+    (restored.original && text.includes(lf(restored.original))) ||
+    text.includes(lf(restored.proposed));
+  return !asWritten && asSource ? restored : { original, proposed };
+}
 
 export async function deliverDraft(
   deps: SupportDeps,
@@ -216,13 +238,13 @@ export async function openPullRequest(
     const file = await client.getFile(path, branch);
     // A retry after a partial run finds the change on the branch: the proposed code is there and the
     // original no longer appears outside it (the proposed code often contains the original line).
+    const code = sourceForm(file?.text ?? null, claimed.originalCode, claimed.proposedCode);
     const alreadyApplied =
       file !== null &&
-      file.text.includes(claimed.proposedCode) &&
-      (!claimed.originalCode ||
-        !file.text.replace(claimed.proposedCode, "").includes(claimed.originalCode));
+      file.text.includes(code.proposed) &&
+      (!code.original || !file.text.replace(code.proposed, "").includes(code.original));
     if (!alreadyApplied) {
-      const text = applyChange(file?.text ?? null, claimed.originalCode, claimed.proposedCode);
+      const text = applyChange(file?.text ?? null, code.original, code.proposed);
       await client.putFile({
         path,
         text,

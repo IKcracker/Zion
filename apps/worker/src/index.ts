@@ -82,12 +82,16 @@ if (pool && ingestionQueue && investigationQueue && syncQueue && agentQueue && w
   registry["integration-sync"] = support.sync;
   // Agents and workflows (D-051): same split — act as the run-as person, record state privileged.
   const automation = automationHandlers(
-    automationDeps(supportDeps, {
-      "ai-execution": agentQueue,
-      "workflow-execution": workflowQueue,
-      "ticket-investigation": investigationQueue,
-      "integration-sync": syncQueue,
-    }),
+    automationDeps(
+      supportDeps,
+      {
+        "ai-execution": agentQueue,
+        "workflow-execution": workflowQueue,
+        "ticket-investigation": investigationQueue,
+        "integration-sync": syncQueue,
+      },
+      (problem) => health.log.warn(problem, "automation trigger did not start"),
+    ),
   );
   registry["ai-execution"] = automation.agents;
   registry["workflow-execution"] = automation.workflows;

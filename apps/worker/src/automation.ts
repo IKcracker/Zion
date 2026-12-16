@@ -35,9 +35,14 @@ export interface AutomationQueues {
   "integration-sync": Queue;
 }
 
-export function automationDeps(support: SupportDeps, queues: AutomationQueues): WorkflowDeps {
+export function automationDeps(
+  support: SupportDeps,
+  queues: AutomationQueues,
+  report?: WorkflowDeps["report"],
+): WorkflowDeps {
   return {
     ...support,
+    report,
     async enqueue({ name, id }: AutomationJob) {
       await queues[AUTOMATION_JOB_QUEUE[name]].add(
         name,

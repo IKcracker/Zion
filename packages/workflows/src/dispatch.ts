@@ -41,19 +41,45 @@ const TRIGGER_SQL = `select t.id, t.organisation_id as "organisationId", t.proje
   left join public.workflows w on w.id = t.workflow_id
   left join public.agents a on a.id = t.agent_id`;
 
+/** A firing is retried for this long after a passing failure, then given up (and reported). */
+export const RETRY_WINDOW_MS = 10 * 60_000;
+
 /**
- * Starts one trigger's run. A failure belongs to that trigger alone (for example a plan that no
- * longer includes workflows, ZB402): it is skipped so other triggers and tenants still run (W-2).
+ * Failures that pass by themselves: lost connections, serialisation failures and deadlocks, a
+ * database short of resources or shutting down, lock timeouts, and errors that never reached
+ * Postgres (no SQLSTATE: the queue or the network). Anything else is a decision (a plan that no
+ * longer includes workflows, ZB402; a refused write) and will not change on a second try.
+ */
+export function isTransient(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code !== "string" || !/^[0-9A-Z]{5}$/.test(code)) return true;
+  return /^(08|40|53|57)/.test(code) || code === "55P03";
+}
+
+type Started = "started" | "skipped" | "retry";
+
+/**
+ * Starts one trigger's run. A failure belongs to that trigger alone: other triggers and tenants
+ * still run (W-2). It is reported, and a passing failure asks the caller to fire again on a later
+ * tick; the run's dedup key makes that safe.
  */
 async function start(
   deps: WorkflowDeps,
   trigger: TriggerRow,
   input: Parameters<typeof startUnsafe>[2],
-): Promise<boolean> {
+): Promise<Started> {
   try {
-    return await startUnsafe(deps, trigger, input);
-  } catch {
-    return false;
+    return (await startUnsafe(deps, trigger, input)) ? "started" : "skipped";
+  } catch (error) {
+    const retry = isTransient(error);
+    deps.report?.({
+      triggerId: trigger.id,
+      organisationId: trigger.organisationId,
+      kind: input.kind,
+      retry,
+      error: error instanceof Error ? error.message.slice(0, 300) : "unknown error",
+    });
+    return retry ? "retry" : "skipped";
   }
 }
 
@@ -119,15 +145,20 @@ export async function fireSchedules(deps: WorkflowDeps, now = new Date()) {
       [t.id, t.nextRunAt, next?.toISOString() ?? null],
     );
     if (claimed.rows.length === 0 || !schedule.success) continue;
-    if (
-      await start(deps, t, {
-        kind: "schedule",
-        dedupKey: `schedule:${t.id}:${slot.toISOString()}`,
-        depth: 0,
-        payload: { scheduledAt: slot.toISOString(), event: "schedule" },
-      })
-    )
-      fired++;
+    const outcome = await start(deps, t, {
+      kind: "schedule",
+      dedupKey: `schedule:${t.id}:${slot.toISOString()}`,
+      depth: 0,
+      payload: { scheduledAt: slot.toISOString(), event: "schedule" },
+    });
+    if (outcome === "started") fired++;
+    // A passing failure puts the slot back, so the next tick fires it (unless it is long past).
+    if (outcome === "retry" && now.getTime() - slot.getTime() < RETRY_WINDOW_MS)
+      await deps.privileged.query(
+        `update public.automation_triggers set next_run_at = $2
+         where id = $1 and next_run_at is not distinct from $3`,
+        [t.id, t.nextRunAt, next?.toISOString() ?? null],
+      );
   }
   return fired;
 }
@@ -139,6 +170,8 @@ interface EventRow {
   eventType: EventType;
   payload: Record<string, unknown>;
   origin: string;
+  /** Older than the retry window: dispatched (dropped) even if a trigger still fails. */
+  stale: boolean;
 }
 
 /** Depth and workflow of the run that caused an event, if a run did (loop prevention, D-056). */
@@ -168,11 +201,13 @@ async function causedBy(deps: WorkflowDeps, event: EventRow) {
 export async function dispatchEvents(deps: WorkflowDeps, limit = 100) {
   const { rows: events } = await deps.privileged.query<EventRow>(
     `select id, organisation_id as "organisationId", project_id as "projectId", event_type as "eventType",
-       payload, origin from public.event_outbox where dispatched_at is null order by created_at limit $1`,
+       payload, origin, created_at < now() - make_interval(secs => ${RETRY_WINDOW_MS / 1000}) as stale
+       from public.event_outbox where dispatched_at is null order by created_at limit $1`,
     [limit],
   );
   let started = 0;
   for (const event of events) {
+    let retry = false;
     if (event.projectId) {
       const { rows: triggers } = await deps.privileged.query<TriggerRow>(
         `${TRIGGER_SQL} where t.kind = 'event' and t.organisation_id = $1 and t.project_id = $2 and t.event_type = $3`,
@@ -185,19 +220,20 @@ export async function dispatchEvents(deps: WorkflowDeps, limit = 100) {
           if (t.workflowId && t.workflowId === cause.workflowId) continue;
           if (t.agentId && event.payload.agentId === t.agentId) continue;
           if (!eventMatches(t.filters ?? {}, event.payload)) continue;
-          if (
-            await start(deps, t, {
-              kind: "event",
-              dedupKey: `event:${event.id}:${t.id}`,
-              eventId: event.id,
-              depth: cause.depth,
-              payload: { event: event.eventType, ...event.payload },
-            })
-          )
-            started++;
+          const outcome = await start(deps, t, {
+            kind: "event",
+            dedupKey: `event:${event.id}:${t.id}`,
+            eventId: event.id,
+            depth: cause.depth,
+            payload: { event: event.eventType, ...event.payload },
+          });
+          if (outcome === "started") started++;
+          if (outcome === "retry") retry = true;
         }
       }
     }
+    // Left for the next tick after a passing failure; triggers that did start are deduplicated.
+    if (retry && !event.stale) continue;
     await deps.privileged.query(
       "update public.event_outbox set dispatched_at = now() where id = $1",
       [event.id],
@@ -287,6 +323,13 @@ export async function automationTick(deps: WorkflowDeps, now = new Date()) {
   const scheduled = await step(() => fireSchedules(deps, now));
   const events = await step(() => dispatchEvents(deps));
   const resumed = await step(() => resumeRuns(deps));
-  if (errors.length > 0) throw new AggregateError(errors, "automation tick: some steps failed");
+  if (errors.length > 0)
+    throw new AggregateError(
+      errors,
+      `automation tick: ${errors.map((e) => (e instanceof Error ? e.message : String(e))).join("; ")}`.slice(
+        0,
+        500,
+      ),
+    );
   return { expired, scheduled, events, resumed };
 }

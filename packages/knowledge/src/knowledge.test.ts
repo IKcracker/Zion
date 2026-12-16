@@ -5,6 +5,7 @@ import { extractText, markdownBlocks } from "./extract";
 import { detectMediaType, KnowledgeFileError, MEDIA_TYPES } from "./files";
 import { formatSources, fullTextQuery } from "./retrieve";
 import { minimalDocx, minimalPdf } from "./testing";
+import { escapeWrapperTags, restoreWrapperTags } from "./untrusted";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -94,5 +95,18 @@ describe("knowledge files", () => {
     expect(text).toContain("[1] Runbook (v2) — Deploy — page 3");
     expect(text).toContain("[2] [source no longer available]");
     expect(text.match(/<\/knowledge_sources>/g)).toHaveLength(1);
+  });
+});
+
+describe("untrusted wrappers", () => {
+  it("escapes wrapper tags reversibly and leaves other markup alone", () => {
+    const code = '<form><input type="text" /><Ticket id={1}>x</Ticket></evidence><div>ok</div>';
+    const escaped = escapeWrapperTags(code);
+    expect(escaped).toBe(
+      '<form>&lt;input type="text" />&lt;Ticket id={1}>x&lt;/Ticket>&lt;/evidence><div>ok</div>',
+    );
+    expect(restoreWrapperTags(escaped)).toBe(code);
+    // Escaped text that names no wrapper tag is not touched.
+    expect(restoreWrapperTags("a &lt;div> b &lt; c")).toBe("a &lt;div> b &lt; c");
   });
 });

@@ -37,6 +37,14 @@ import {
  */
 export interface WorkflowDeps extends AutomationDeps {
   enqueueSupport(job: SupportJob): Promise<unknown>;
+  /** A trigger whose run could not be started (logged by the worker; never thrown). */
+  report?(problem: {
+    triggerId: string;
+    organisationId: string;
+    kind: "schedule" | "event";
+    retry: boolean;
+    error: string;
+  }): void;
 }
 
 const LEASE_SECONDS = 120;
@@ -820,7 +828,8 @@ export async function advanceWorkflowRun(
     } else if (foreign > 0) {
       end = {
         status: "failed",
-        message: "The definition uses a tool or agent from another project.",
+        message:
+          "The definition uses a tool or agent that is not in this project (it may have been deleted).",
       };
     } else if (!run.runAs) {
       end = { status: "failed", message: "The person this workflow runs as no longer exists." };
@@ -849,10 +858,12 @@ export async function advanceWorkflowRun(
               [run.id],
             )
           ).rows[0];
-          // Another worker holds the run now: leave it to them.
-          if (current?.status === "running" && Number(current.attempts) !== attempt)
-            return { status: "busy" };
-          await closeChildren(deps, run.id);
+          // Ended while this worker held it (cancelled by a person): close what is still open.
+          // In every other state another worker has claimed or parked the run since this lease
+          // lapsed; its approvals and child runs are theirs, so leave them alone.
+          if (current?.status === "cancelled" || current?.status === "failed")
+            await closeChildren(deps, run.id);
+          else if (current && current.status !== "completed") return { status: "busy" };
           return { status: current?.status ?? "missing" };
         }
         const steps = await loadSteps(deps.privileged, run.id);
@@ -892,7 +903,11 @@ export async function advanceWorkflowRun(
             continue;
           }
 
-          if (!(await renew())) break;
+          if (!(await renew())) {
+            // Go round again: the check at the top of the pass decides what the lost lease means.
+            progressed = true;
+            break;
+          }
           let outcome: Outcome;
           try {
             outcome = await executeNode(deps, run, node, step, ctx);
