@@ -151,12 +151,20 @@ export function canApprove(input: {
   approverId: string;
   requesterId: string;
   environmentKind: string;
+  /** Requested by an agent or workflow run: a second person must approve everywhere (D-054). */
+  automated?: boolean;
 }): { ok: true } | { ok: false; reason: string } {
   if (!input.approverRole || !APPROVER_ROLES.includes(input.approverRole)) {
     return { ok: false, reason: "Only owners, admins and managers can decide approvals." };
   }
   if (input.environmentKind === "production" && input.approverId === input.requesterId) {
     return { ok: false, reason: "Production actions must be approved by someone else." };
+  }
+  if (input.automated && input.approverId === input.requesterId) {
+    return {
+      ok: false,
+      reason: "Automated actions must be approved by someone other than the person they run as.",
+    };
   }
   return { ok: true };
 }

@@ -722,3 +722,124 @@ export const integrationRoutesSchema = z.object({
     )
     .max(50),
 });
+
+// ───────────────────────────── Phase 6: agents and workflows ─────────────────────────────
+// Trigger settings and workflow definitions are validated by @zion/agents and @zion/workflows.
+
+export const AGENT_STATUSES = ["draft", "active", "paused", "archived"] as const;
+export const AGENT_RUN_STATUSES = [
+  "queued",
+  "running",
+  "awaiting_approval",
+  "completed",
+  "failed",
+  "timed_out",
+  "cancelled",
+] as const;
+export const WORKFLOW_RUN_STATUSES = [
+  "queued",
+  "running",
+  "waiting",
+  "awaiting_approval",
+  "completed",
+  "failed",
+  "cancelled",
+] as const;
+export const NOTIFICATION_KINDS = [
+  "approval.requested",
+  "run.failed",
+  "run.completed",
+  "workflow.message",
+] as const;
+
+const limitFields = {
+  maxExecutionSeconds: z.coerce.number().int().min(10).max(1800),
+  maxToolCalls: z.coerce.number().int().min(0).max(100),
+  maxIterations: z.coerce.number().int().min(1).max(30),
+  maxTokenBudget: z.coerce.number().int().min(1000).max(2_000_000),
+  maxCostUsd: z.coerce.number().min(0.01).max(50),
+  maxConcurrentRuns: z.coerce.number().int().min(1).max(10),
+};
+
+export const createAgentSchema = z.object({
+  name: z.string().trim().min(1, "Enter a name").max(120),
+  description: trimmed(2000).default(""),
+  templateId: optionalId,
+  environmentId: optionalId,
+});
+
+export const updateAgentSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    description: trimmed(2000),
+    instructions: z.string().max(20_000),
+    environmentId: optionalId,
+    modelId: optionalId,
+    toolIds: z.array(idSchema).max(32),
+    collectionIds: z.array(idSchema).max(20),
+    trigger: z.record(z.string(), z.unknown()),
+    status: z.enum(["active", "paused", "archived", "draft"]),
+    ...limitFields,
+  })
+  .partial()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+
+export const runAgentSchema = z.object({
+  input: z.string().trim().max(20_000).default(""),
+});
+
+export const saveTemplateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+});
+
+export const listAgentRunsQuery = z.object({
+  organisationId: idSchema,
+  projectId: idSchema.optional(),
+  agentId: idSchema.optional(),
+  status: z.enum(AGENT_RUN_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export const createWorkflowSchema = z.object({
+  name: z.string().trim().min(1, "Enter a name").max(120),
+  description: trimmed(2000).default(""),
+  /** Start from the blueprint example with this agent as the support agent. */
+  exampleAgentId: optionalId,
+});
+
+export const updateWorkflowSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    description: trimmed(2000),
+    definition: z.record(z.string(), z.unknown()),
+    status: z.enum(["active", "paused", "archived", "draft"]),
+  })
+  .partial()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+
+export const runWorkflowSchema = z.object({
+  input: z.record(z.string(), z.unknown()).default({}),
+});
+
+export const listWorkflowRunsQuery = z.object({
+  organisationId: idSchema,
+  projectId: idSchema.optional(),
+  workflowId: idSchema.optional(),
+  status: z.enum(WORKFLOW_RUN_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export const notificationsQuery = z.object({
+  organisationId: idSchema,
+  unread: z.enum(["true", "false"]).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export const markNotificationsSchema = z.object({
+  organisationId: idSchema,
+  ids: z.array(idSchema).max(100).optional(),
+  all: z.boolean().optional(),
+});
+export const notificationPreferencesSchema = z.object({
+  organisationId: idSchema,
+  muted: z.array(z.enum(NOTIFICATION_KINDS)),
+});

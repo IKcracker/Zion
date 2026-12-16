@@ -262,10 +262,12 @@ export interface ExecuteRequest {
   caller: CallerContext;
   tool: ToolSelector;
   arguments: unknown;
-  channel: "rest" | "gateway" | "ai";
+  channel: "rest" | "gateway" | "ai" | "automation";
   /** Gateway token scopes; omitted for REST sessions. */
   scopes?: readonly string[];
   clientRegistrationId?: string;
+  /** Agent or workflow run that made the call; its approval needs a second person (D-054). */
+  origin?: { agentRunId?: string; workflowRunId?: string };
 }
 
 export type ExecutionOutcome =
@@ -394,9 +396,9 @@ export async function executeTool(
         `insert into public.approval_requests (organisation_id, project_id, environment_id,
            connection_id, tool_id, execution_id, requested_by, channel, client_registration_id,
            action_summary, risk_level, operation_type, arguments, arguments_hash, tool_version,
-           schema_hash, policy_version, policy_code, policy_reason, expires_at)
+           schema_hash, policy_version, policy_code, policy_reason, expires_at, agent_run_id, workflow_run_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-           now() + make_interval(hours => $20))
+           now() + make_interval(hours => $20), $21, $22)
          returning id, expires_at as "expiresAt"`,
         [
           ctx.organisationId,
@@ -419,6 +421,8 @@ export async function executeTool(
           decision.code,
           decision.reason,
           APPROVAL_TTL_HOURS,
+          req.origin?.agentRunId ?? null,
+          req.origin?.workflowRunId ?? null,
         ],
       );
       return {
@@ -492,6 +496,37 @@ async function finishCall(
   return { status, executionId: call.executionId, result, error, durationMs };
 }
 
+/**
+ * The execution an automation request key already produced, if any (D-057). Agent and workflow
+ * runs look this up before calling a tool so a resumed or retried run never repeats a write.
+ */
+export interface PriorExecution {
+  executionId: string;
+  status: "denied" | "awaiting_approval" | "running" | "succeeded" | "failed" | "cancelled";
+  result: ToolResult | null;
+  errorMessage: string | null;
+  decisionReason: string;
+  approvalId: string | null;
+  approvalStatus: string | null;
+}
+
+export async function findExecutionByRequest(
+  db: Queryable,
+  organisationId: string,
+  requestId: string,
+): Promise<PriorExecution | null> {
+  const found = await row<PriorExecution>(
+    db,
+    `select e.id as "executionId", e.status::text as status, e.result, e.error_message as "errorMessage",
+       e.decision_reason as "decisionReason", a.id as "approvalId", a.status::text as "approvalStatus"
+     from public.mcp_executions e left join public.approval_requests a on a.execution_id = e.id
+     where e.organisation_id = $1 and e.request_id = $2
+     order by e.created_at desc limit 1`,
+    [organisationId, requestId],
+  );
+  return found ?? null;
+}
+
 // ───────────────────────────── Approvals ─────────────────────────────
 
 interface ApprovalRow {
@@ -509,6 +544,8 @@ interface ApprovalRow {
   toolVersion: number;
   schemaHash: string;
   environmentKind: string;
+  agentRunId: string | null;
+  workflowRunId: string | null;
 }
 
 export type ApprovalDecision = { approve: true } | { approve: false; reason?: string };
@@ -518,6 +555,9 @@ export interface ApprovalResult {
   status: "approved" | "rejected" | "expired" | "cancelled" | "executed" | "failed";
   reason?: string;
   execution?: ExecutionOutcome;
+  /** The run waiting on this decision, to resume through the queue (D-054). */
+  agentRunId?: string | null;
+  workflowRunId?: string | null;
 }
 
 async function closeApproval(
@@ -553,7 +593,11 @@ export async function decideApproval(
 ): Promise<ApprovalResult> {
   const step = await deps.db.asUser<
     | { kind: "final"; result: ApprovalResult }
-    | (Extract<Prepared, { kind: "call" }> & { approvalId: string })
+    | (Extract<Prepared, { kind: "call" }> & {
+        approvalId: string;
+        agentRunId: string | null;
+        workflowRunId: string | null;
+      })
   >(caller, async (tx) => {
     const a = await row<ApprovalRow>(
       tx,
@@ -561,7 +605,8 @@ export async function decideApproval(
          a.tool_id as "toolId", a.execution_id as "executionId", a.requested_by as "requestedBy",
          a.client_registration_id as "clientRegistrationId", a.status, a.expires_at <= now() as expired,
          a.arguments, a.arguments_hash as "argumentsHash", a.tool_version as "toolVersion",
-         a.schema_hash as "schemaHash", e.kind as "environmentKind"
+         a.schema_hash as "schemaHash", e.kind as "environmentKind",
+         a.agent_run_id as "agentRunId", a.workflow_run_id as "workflowRunId"
        from public.approval_requests a
        join public.project_environments e on e.id = a.environment_id
        where a.id = $1
@@ -577,12 +622,19 @@ export async function decideApproval(
       approverId: caller.userId,
       requesterId: a.requestedBy ?? "",
       environmentKind: a.environmentKind,
+      automated: a.agentRunId !== null || a.workflowRunId !== null,
     });
     if (!allowed.ok) throw forbidden(allowed.reason);
 
     const final = (status: ApprovalResult["status"], reason?: string) => ({
       kind: "final" as const,
-      result: { approvalId: a.id, status, ...(reason ? { reason } : {}) },
+      result: {
+        approvalId: a.id,
+        status,
+        agentRunId: a.agentRunId,
+        workflowRunId: a.workflowRunId,
+        ...(reason ? { reason } : {}),
+      },
     });
     if (a.expired) {
       await closeApproval(tx, a, "expired", "APPROVAL_EXPIRED", "The approval request expired.");
@@ -662,6 +714,8 @@ export async function decideApproval(
       upstreamName: ctx.name,
       args: a.arguments,
       approvalId: a.id,
+      agentRunId: a.agentRunId,
+      workflowRunId: a.workflowRunId,
     };
   });
   if (step.kind === "final") return step.result;
@@ -670,6 +724,8 @@ export async function decideApproval(
     approvalId: step.approvalId,
     status: execution.status === "succeeded" ? "executed" : "failed",
     execution,
+    agentRunId: step.agentRunId,
+    workflowRunId: step.workflowRunId,
   };
 }
 

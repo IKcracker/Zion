@@ -18,6 +18,8 @@ export interface SearchInput {
   query: string;
   embedding: QueryEmbedding | null;
   limit?: number;
+  /** Narrow to these collections (an agent's permitted knowledge, D-051). */
+  collectionIds?: string[];
 }
 
 export interface RetrievedChunk {
@@ -52,9 +54,10 @@ with params as (
 scope as (
   select c.id from public.knowledge_collections c
   join public.projects p on p.id = $1 and p.organisation_id = c.organisation_id
-  where c.scope = 'organisation'
+  where (c.scope = 'organisation'
      or (c.scope = 'client' and c.client_id = p.client_id)
-     or (c.scope = 'project' and c.project_id = p.id)
+     or (c.scope = 'project' and c.project_id = p.id))
+    and ($7::uuid[] is null or c.id = any ($7::uuid[]))
 ),
 fts as (
   select k.id, row_number() over (order by ts_rank_cd(k.content_tsv, q.query) desc) as r
@@ -105,6 +108,7 @@ export async function searchKnowledge(
     input.embedding?.model ?? "",
     input.embedding?.minSimilarity ?? 1,
     Math.min(Math.max(input.limit ?? 8, 1), 50),
+    input.collectionIds ?? null,
   ]);
   return rows;
 }

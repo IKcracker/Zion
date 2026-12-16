@@ -1,0 +1,29 @@
+{
+  "name": "@zion/agents",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@zion/ai": "workspace:*",
+    "@zion/auth": "workspace:*",
+    "@zion/database": "workspace:*",
+    "@zion/http": "workspace:*",
+    "@zion/knowledge": "workspace:*",
+    "@zion/mcp": "workspace:*",
+    "@zion/security": "workspace:*",
+    "@zion/support": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@zion/config": "workspace:*",
+    "eslint": "^10.17.0",
+    "typescript": "5.9.3"
+  }
+}

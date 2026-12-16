@@ -113,8 +113,9 @@ export async function recordUsage(
     userId: string;
     model: ModelDefinition;
     usage: UsageEntry[];
-    purpose: "investigation" | "classification";
+    purpose: "investigation" | "classification" | "agent";
     investigationId?: string;
+    agentRunId?: string;
   },
 ) {
   const totals = { input: 0, output: 0, cost: 0 };
@@ -129,8 +130,9 @@ export async function recordUsage(
     totals.cost += cost;
     await deps.privileged.query(
       `insert into public.ai_usage (organisation_id, project_id, user_id, provider_kind, model_name,
-         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, purpose, investigation_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, purpose, investigation_id,
+         agent_run_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         input.organisationId,
         input.projectId,
@@ -144,6 +146,7 @@ export async function recordUsage(
         cost,
         input.purpose,
         input.investigationId ?? null,
+        input.agentRunId ?? null,
       ],
     );
   }
