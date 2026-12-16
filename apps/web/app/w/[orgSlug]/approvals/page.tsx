@@ -15,10 +15,11 @@ import { approveAction, rejectAction } from "@/app/mcp-actions";
 import { ActionForm } from "@/components/action-form";
 import { ListSkeleton, PageHeader } from "@/components/page";
 import { DraftCard, ProposalCard } from "@/components/support";
+import { WorkflowApprovalCard } from "@/components/workflow-approval";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { APPROVAL_TONE, formatDateTime, formatJson, label, RISK_TONE } from "@/lib/format";
-import type { ApprovalRequest, SupportPending } from "@/lib/types";
+import type { ApprovalRequest, SupportPending, WorkflowApproval } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Approvals" };
 
@@ -47,8 +48,10 @@ function ApprovalCard({ approval, orgSlug }: { approval: ApprovalRequest; orgSlu
           <p className="font-mono text-sm font-medium">{approval.toolName}</p>
           <p className="text-xs text-muted-foreground">
             {approval.projectName} · {approval.environmentName} ({label(approval.environmentKind)})
-            · requested by {requester} via{" "}
-            {approval.channel === "gateway" ? "an MCP client" : "Zion"} ·{" "}
+            ·{" "}
+            {approval.channel === "automation" ? "an agent or workflow acting as" : "requested by"}{" "}
+            {requester}
+            {approval.channel === "gateway" ? " via an MCP client" : ""} ·{" "}
             {formatDateTime(approval.createdAt)}
           </p>
         </div>
@@ -79,6 +82,17 @@ function ApprovalCard({ approval, orgSlug }: { approval: ApprovalRequest; orgSlu
         >
           Connection
         </Link>
+        {(approval.agentRunId || approval.workflowRunId) && (
+          <>
+            {" · "}
+            <Link
+              className="text-primary hover:underline"
+              href={`/w/${orgSlug}/${approval.agentRunId ? `agent-runs/${approval.agentRunId}` : `workflow-runs/${approval.workflowRunId}`}`}
+            >
+              {approval.agentRunId ? "Agent run" : "Workflow run"}
+            </Link>
+          </>
+        )}
       </p>
       {approval.canDecide && (
         <div className="flex flex-wrap items-end gap-3">
@@ -103,7 +117,10 @@ function ApprovalCard({ approval, orgSlug }: { approval: ApprovalRequest; orgSlu
       {approval.status === "pending" && !approval.canDecide && (
         <p className="text-xs text-muted-foreground">
           Waiting for an owner, admin or manager
-          {approval.environmentKind === "production" ? " other than the requester" : ""}.
+          {approval.environmentKind === "production" || approval.channel === "automation"
+            ? " other than the requester"
+            : ""}
+          .
         </p>
       )}
     </li>
@@ -113,9 +130,12 @@ function ApprovalCard({ approval, orgSlug }: { approval: ApprovalRequest; orgSlu
 async function Approvals({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
-  const [approvals, support] = await Promise.all([
+  const [approvals, support, workflowApprovals] = await Promise.all([
     apiGet<ApprovalRequest[]>(`/approvals${qs({ organisationId: org.id, limit: "100" })}`),
     apiGet<SupportPending>(`/support/pending${qs({ organisationId: org.id })}`),
+    apiGet<WorkflowApproval[]>(
+      `/workflow-approvals${qs({ organisationId: org.id, status: "pending" })}`,
+    ),
   ]);
   const pending = approvals.filter((a) => a.status === "pending");
   const decided = approvals.filter((a) => a.status !== "pending");
@@ -143,6 +163,24 @@ async function Approvals({ params }: Pick<Props, "params">) {
           )}
         </CardContent>
       </Card>
+      {workflowApprovals.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Workflow steps</CardTitle>
+            <CardDescription>
+              Workflows pause here before changing tickets or other records. The person a workflow
+              runs as cannot approve its steps.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="grid gap-3">
+              {workflowApprovals.map((a) => (
+                <WorkflowApprovalCard key={a.id} approval={a} orgSlug={org.slug} />
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
       {support.drafts.length > 0 && (
         <Card>
           <CardHeader>

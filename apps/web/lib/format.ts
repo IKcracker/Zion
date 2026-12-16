@@ -232,3 +232,43 @@ export const SOURCE_LABEL: Record<string, string> = {
   zoho_desk: "Zoho Desk",
   github: "GitHub",
 };
+
+// ── Agents and workflows ─────────────────────────────
+export const AUTOMATION_STATUS_TONE: Record<string, Tone> = {
+  draft: "neutral",
+  active: "success",
+  paused: "warning",
+  archived: "neutral",
+};
+export const RUN_TONE: Record<string, Tone> = {
+  queued: "neutral",
+  running: "info",
+  waiting: "info",
+  awaiting_approval: "warning",
+  completed: "success",
+  failed: "error",
+  timed_out: "error",
+  cancelled: "neutral",
+};
+export const STEP_TONE: Record<string, Tone> = {
+  running: "info",
+  waiting: "info",
+  awaiting_approval: "warning",
+  succeeded: "success",
+  failed: "error",
+  skipped: "neutral",
+  cancelled: "neutral",
+};
+export const ACTIVE_RUN = ["queued", "running", "waiting", "awaiting_approval"];
+export const formatDuration = (ms: number) =>
+  ms < 1000
+    ? `${ms} ms`
+    : ms < 60_000
+      ? `${(ms / 1000).toFixed(1)} s`
+      : `${Math.round(ms / 60_000)} min`;
+export const NOTIFICATION_LABEL: Record<string, string> = {
+  "approval.requested": "Approval requests",
+  "run.failed": "Failed runs",
+  "run.completed": "Completed manual runs",
+  "workflow.message": "Workflow messages",
+};

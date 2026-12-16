@@ -224,7 +224,9 @@ export interface ApprovalRequest {
   requestedBy: string | null;
   requestedByName: string | null;
   requestedByEmail: string | null;
-  channel: "rest" | "gateway";
+  channel: "rest" | "gateway" | "ai" | "automation";
+  agentRunId: string | null;
+  workflowRunId: string | null;
   actionSummary: string;
   riskLevel: McpTool["riskLevel"];
   operationType: McpTool["operationType"];
@@ -757,4 +759,289 @@ export interface Integration {
 export interface SupportPending {
   drafts: (ResponseDraft & { ticketNumber: number; ticketSubject: string })[];
   proposals: (CodeProposal & { investigationTitle: string; canReview: boolean })[];
+}
+
+// ── Agents and workflows (Phase 6) ─────────────────────────────
+export interface AgentTemplate {
+  id: string;
+  organisationId: string | null;
+  key: string | null;
+  name: string;
+  responsibility: string;
+  description: string;
+  instructions: string;
+}
+
+export interface AgentTrigger {
+  kind: "manual" | "schedule" | "event";
+  schedule?:
+    | { type: "interval"; minutes: number }
+    | { type: "weekly"; time: string; days: number[]; timezone: string };
+  event?: string;
+  filters?: Record<string, string>;
+  input?: string;
+}
+
+export interface Agent {
+  id: string;
+  organisationId: string;
+  projectId: string;
+  projectName: string;
+  projectCode: string;
+  environmentId: string | null;
+  environmentName: string | null;
+  environmentKind: string | null;
+  templateName: string | null;
+  name: string;
+  description: string;
+  instructions: string;
+  modelId: string | null;
+  modelName: string | null;
+  toolIds: string[];
+  collectionIds: string[];
+  trigger: AgentTrigger;
+  maxExecutionSeconds: number;
+  maxToolCalls: number;
+  maxIterations: number;
+  maxTokenBudget: number;
+  maxCostUsd: number;
+  maxConcurrentRuns: number;
+  status: "draft" | "active" | "paused" | "archived";
+  currentVersion: number;
+  runAs: string | null;
+  runAsName: string | null;
+  lastRunStatus: string | null;
+  lastRunAt: string | null;
+  updatedAt: string;
+}
+
+export interface EventTypeOption {
+  id: string;
+  label: string;
+  filters: string[];
+}
+
+export interface AgentRun {
+  id: string;
+  projectName: string;
+  agentId: string;
+  agentName: string;
+  version: number;
+  status: string;
+  triggerKind: string;
+  workflowRunId: string | null;
+  runAsName: string | null;
+  requestedByName: string | null;
+  input: string;
+  inputTrusted: boolean;
+  output: { summary: string; outcome: string; details?: string; data?: unknown } | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  iterations: number;
+  toolCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  elapsedMs: number;
+  pendingApprovalId: string | null;
+  depth: number;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface AgentDetail {
+  agent: Agent;
+  versions: {
+    id: string;
+    version: number;
+    configHash: string;
+    publishedAt: string;
+    publishedByName: string | null;
+    toolCount: number;
+  }[];
+  trigger: {
+    kind: string;
+    nextRunAt: string | null;
+    lastFiredAt: string | null;
+    eventType: string | null;
+  } | null;
+  environments: { id: string; name: string; kind: string }[];
+  collections: { id: string; name: string; scope: string }[];
+  models: { id: string; displayName: string; providerKind: string; isDefault: boolean }[];
+  tools: {
+    id: string;
+    namespacedName: string;
+    title: string | null;
+    operationType: string;
+    riskLevel: string;
+    usable: boolean;
+    policy: "allow" | "approval" | "deny";
+    policyReason: string;
+  }[];
+  runs: AgentRun[];
+  eventTypes: EventTypeOption[];
+  permissions: { canEdit: boolean; canRun: boolean };
+}
+
+export interface AgentRunDetail {
+  run: AgentRun;
+  steps: {
+    id: string;
+    ordinal: number;
+    kind: string;
+    title: string;
+    detail: Record<string, unknown>;
+    executionId: string | null;
+    approvalId: string | null;
+    createdAt: string;
+  }[];
+  approval: {
+    id: string;
+    status: string;
+    actionSummary: string;
+    riskLevel: string;
+    expiresAt: string;
+  } | null;
+  permissions: { canCancel: boolean };
+}
+
+export interface WorkflowNodeData {
+  id: string;
+  type: string;
+  label?: string;
+  retries?: number;
+  position?: { x: number; y: number };
+  config: Record<string, unknown>;
+}
+export interface WorkflowEdgeData {
+  from: string;
+  to: string;
+  branch?: "true" | "false";
+}
+export interface WorkflowDefinitionData {
+  nodes: WorkflowNodeData[];
+  edges: WorkflowEdgeData[];
+}
+
+export interface Workflow {
+  id: string;
+  organisationId: string;
+  projectId: string;
+  projectName: string;
+  projectCode: string;
+  name: string;
+  description: string;
+  status: "draft" | "active" | "paused" | "archived";
+  currentVersion: number;
+  runAsName: string | null;
+  triggerSummary: string | null;
+  lastRunStatus: string | null;
+  lastRunAt: string | null;
+  updatedAt: string;
+}
+
+export interface WorkflowRun {
+  id: string;
+  projectName: string;
+  workflowId: string;
+  workflowName: string;
+  version: number;
+  status: string;
+  triggerKind: string;
+  depth: number;
+  runAsName: string | null;
+  requestedByName: string | null;
+  input: Record<string, unknown>;
+  errorMessage: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface WorkflowDetail {
+  workflow: Workflow & { definition: WorkflowDefinitionData };
+  problems: string[];
+  versions: { id: string; version: number; publishedAt: string; publishedByName: string | null }[];
+  trigger: {
+    kind: string;
+    nextRunAt: string | null;
+    lastFiredAt: string | null;
+    eventType: string | null;
+  } | null;
+  agents: { id: string; name: string; status: string; currentVersion: number }[];
+  tools: {
+    id: string;
+    namespacedName: string;
+    title: string | null;
+    operationType: string;
+    environmentName: string;
+  }[];
+  runs: WorkflowRun[];
+  eventTypes: EventTypeOption[];
+  permissions: { canEdit: boolean; canRun: boolean };
+}
+
+export interface WorkflowApproval {
+  id: string;
+  projectName?: string;
+  runId?: string;
+  nodeId: string;
+  summary: string;
+  details: string;
+  status: string;
+  expiresAt: string;
+  createdAt?: string;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  decidedByName?: string | null;
+  workflowName?: string;
+  runAsName?: string | null;
+  canDecide: boolean;
+}
+
+export interface WorkflowRunDetail {
+  run: WorkflowRun & { definition: WorkflowDefinitionData };
+  steps: {
+    id: string;
+    nodeId: string;
+    nodeType: string;
+    status: string;
+    attempt: number;
+    output: Record<string, unknown> | null;
+    errorMessage: string | null;
+    agentRunId: string | null;
+    investigationId: string | null;
+    approvalRequestId: string | null;
+    workflowApprovalId: string | null;
+    executionId: string | null;
+    resumeAt: string | null;
+    startedAt: string;
+    finishedAt: string | null;
+  }[];
+  approvals: WorkflowApproval[];
+  permissions: { canCancel: boolean; canRetry: boolean };
+}
+
+export interface AppNotification {
+  id: string;
+  projectId: string | null;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface AutomationSummary {
+  agentRuns: { status: string; count: number; costUsd: number; avgMs: number }[];
+  workflowRuns: { status: string; count: number; avgSeconds: number }[];
+  failures: {
+    kind: "agent" | "workflow";
+    id: string;
+    name: string;
+    errorMessage: string | null;
+    finishedAt: string | null;
+  }[];
+  pendingApprovals: { tools: number; workflow: number };
 }

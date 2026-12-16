@@ -3,6 +3,8 @@
 import { cn } from "@zion/ui/lib/utils";
 import {
   Activity,
+  Bell,
+  Bot,
   Bug,
   Building2,
   BookOpen,
@@ -15,6 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
   Users,
+  Workflow,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
@@ -27,8 +30,11 @@ const ITEMS = [
   { href: "/knowledge", label: "Knowledge", icon: BookOpen },
   { href: "/tickets", label: "Tickets", icon: LifeBuoy },
   { href: "/debugging", label: "Debugging", icon: Bug },
+  { href: "/agents", label: "Agents", icon: Bot },
+  { href: "/workflows", label: "Workflows", icon: Workflow },
   { href: "/mcp", label: "MCP", icon: Plug },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
+  { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/usage", label: "Usage", icon: Gauge },
   { href: "/team", label: "Team", icon: Users },
   { href: "/activity", label: "Activity", icon: Activity },
