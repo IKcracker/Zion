@@ -12,10 +12,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { deleteUsageLimit, setUsageLimit } from "@/app/ai-actions";
 import { ActionForm } from "@/components/action-form";
+import { DailySpendChart } from "@/components/daily-spend-chart";
 import { Disclosure, ListSkeleton, PageHeader } from "@/components/page";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
-import { formatDate, formatTokens, formatUsd, PROVIDER_LABEL } from "@/lib/format";
+import { formatDate, formatTokens, formatUsd, label, PROVIDER_LABEL } from "@/lib/format";
 import type { Project, UsageLimit, UsageSummary } from "@/lib/types";
 
 export const metadata: Metadata = { title: "AI usage" };
@@ -58,6 +59,81 @@ async function Usage({ params }: Pick<Props, "params">) {
         <Stat label="Organisation, this month" value={formatUsd(usage.organisationSpend)} />
         <Stat label="You, this month" value={formatUsd(usage.mySpend)} />
         <Stat label="Month started" value={formatDate(usage.monthStart)} />
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Daily spend</CardTitle>
+          <CardDescription>{scopeNote} Days are in UTC.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {usage.daily.length === 0 ? (
+            <EmptyState title="No AI usage this month" />
+          ) : (
+            <>
+              <DailySpendChart monthStart={usage.monthStart} daily={usage.daily} />
+              <Disclosure summary="Show as a table">
+                <table className="w-full max-w-sm text-sm">
+                  <thead className="border-b border-border text-left text-xs text-muted-foreground">
+                    <tr>
+                      <th className="py-2 pr-3 font-medium">Day</th>
+                      <th className="py-2 pl-3 text-right font-medium">Est. cost</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {usage.daily.map((d) => (
+                      <tr key={d.day}>
+                        <td className="py-1.5 pr-3">{formatDate(d.day)}</td>
+                        <td className="py-1.5 pl-3 text-right tabular-nums">
+                          {formatUsd(d.costUsd)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Disclosure>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Breakdown
+          title="By client"
+          rows={usage.byClient.map((r) => ({
+            key: r.clientId,
+            name: r.clientName,
+            detail: `${r.calls} calls`,
+            cost: r.costUsd,
+          }))}
+        />
+        <Breakdown
+          title="By purpose"
+          rows={usage.byPurpose.map((r) => ({
+            key: r.purpose,
+            name: label(r.purpose),
+            detail: `${r.calls} calls`,
+            cost: r.costUsd,
+          }))}
+        />
+        <Breakdown
+          title="By person"
+          rows={usage.byUser.map((r) => ({
+            key: r.userId ?? "former",
+            name: r.userName,
+            detail: `${r.calls} calls`,
+            cost: r.costUsd,
+          }))}
+        />
+        <Breakdown
+          title="By agent"
+          rows={usage.byAgent.map((r) => ({
+            key: r.agentId,
+            name: r.agentName,
+            detail: `${r.runs} runs`,
+            cost: r.costUsd,
+          }))}
+        />
       </div>
 
       <Card>
@@ -222,6 +298,39 @@ async function Usage({ params }: Pick<Props, "params">) {
         </Card>
       )}
     </div>
+  );
+}
+
+/** A ranked expenditure list; the cost column is the only number that needs comparing. */
+function Breakdown({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { key: string; name: string; detail: string; cost: number }[];
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No usage this month.</p>
+        ) : (
+          <ul className="grid gap-2 text-sm">
+            {rows.map((r) => (
+              <li key={r.key} className="flex items-baseline justify-between gap-4">
+                <span className="min-w-0 truncate">
+                  {r.name} <span className="text-xs text-muted-foreground">{r.detail}</span>
+                </span>
+                <span className="tabular-nums">{formatUsd(r.cost)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

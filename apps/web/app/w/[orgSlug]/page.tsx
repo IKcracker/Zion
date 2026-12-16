@@ -3,13 +3,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@zion/ui/components/ca
 import { EmptyState, Skeleton } from "@zion/ui/components/states";
 import { StatusBadge } from "@zion/ui/components/status-badge";
 import type { Metadata } from "next";
+import { Check, Circle } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ListSkeleton } from "@/components/page";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { HEALTH_TONE, label, ROLE_LABEL, statusTone } from "@/lib/format";
-import type { Client, Member, Project } from "@/lib/types";
+import type { Client, Member, Onboarding, Project } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -37,10 +38,11 @@ async function Dashboard({ params }: Pick<PageProps<"/w/[orgSlug]">, "params">) 
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
   const scope = qs({ organisationId: org.id });
-  const [clients, projects, members] = await Promise.all([
+  const [clients, projects, members, onboarding] = await Promise.all([
     apiGet<Client[]>(`/clients${scope}`),
     apiGet<Project[]>(`/projects${scope}`),
     apiGet<Member[]>(`/organisations/${org.id}/members`),
+    apiGet<Onboarding>(`/organisations/${org.id}/onboarding`),
   ]);
   const active = projects.filter((p) => !["archived", "cancelled", "completed"].includes(p.status));
   const atRisk = projects.filter((p) => p.health === "at_risk" || p.health === "off_track");
@@ -61,6 +63,9 @@ async function Dashboard({ params }: Pick<PageProps<"/w/[orgSlug]">, "params">) 
           {isAdminRole(org.role) ? "" : " You see the clients and projects you are assigned to."}
         </p>
       </div>
+      {onboarding.completed < onboarding.total && (
+        <OnboardingCard onboarding={onboarding} base={base} />
+      )}
       <div className="grid gap-4 sm:grid-cols-3">
         {stats.map((stat) => (
           <Link key={stat.label} href={stat.href}>
@@ -135,5 +140,43 @@ function ProjectList({ base, projects }: { base: string; projects: Project[] }) 
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Setup checklist (ZION-108): counts only, so every member sees the organisation's progress. */
+function OnboardingCard({ onboarding, base }: { onboarding: Onboarding; base: string }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Get set up</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          {onboarding.completed} of {onboarding.total} done.{" "}
+          <Link className="text-primary hover:underline" href="/docs/getting-started">
+            Read the setup guide
+          </Link>
+        </p>
+      </CardHeader>
+      <CardContent>
+        <ol className="grid gap-2 sm:grid-cols-2">
+          {onboarding.steps.map((step) => (
+            <li key={step.key} className="flex items-center gap-2 text-sm">
+              {step.done ? (
+                <Check className="size-4 shrink-0 text-success" aria-hidden />
+              ) : (
+                <Circle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              )}
+              {step.done ? (
+                <span className="text-muted-foreground line-through">{step.title}</span>
+              ) : (
+                <Link className="hover:underline" href={`${base}/${step.href}`}>
+                  {step.title}
+                </Link>
+              )}
+              <span className="sr-only">{step.done ? "(done)" : "(to do)"}</span>
+            </li>
+          ))}
+        </ol>
+      </CardContent>
+    </Card>
   );
 }

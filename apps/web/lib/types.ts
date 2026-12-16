@@ -419,6 +419,12 @@ export interface UsageSummary {
     costUsd: number;
   }[];
   limits: UsageLimit[];
+  /** Expenditure breakdowns (ZION-103) over the rows the caller may see, this month. */
+  byClient: { clientId: string; clientName: string; costUsd: number; calls: number }[];
+  byPurpose: { purpose: string; costUsd: number; calls: number }[];
+  byUser: { userId: string | null; userName: string; costUsd: number; calls: number }[];
+  byAgent: { agentId: string; agentName: string; costUsd: number; runs: number }[];
+  daily: { day: string; costUsd: number }[];
   scope: "organisation" | "projects" | "self";
   canManageLimits: boolean;
 }
@@ -1044,4 +1050,142 @@ export interface AutomationSummary {
     finishedAt: string | null;
   }[];
   pendingApprovals: { tools: number; workflow: number };
+}
+
+// ── Commercial launch (Phase 7) ─────────────────────
+
+export type SubscriptionStatus = "trialing" | "active" | "past_due" | "canceled";
+
+/** One plan entitlement: a numeric limit (null = unlimited) or an on/off feature. */
+export interface Entitlement {
+  key: string;
+  limit: number | null;
+  enabled: boolean;
+  used?: number | null;
+}
+
+export interface Plan {
+  key: string;
+  name: string;
+  description: string | null;
+  monthlyPriceCents: number | null;
+  currency: string;
+  selfServe: boolean;
+  entitlements: Entitlement[];
+}
+
+export interface OrganisationPlan {
+  planKey: string;
+  planName: string;
+  status: SubscriptionStatus;
+  active: boolean;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  graceEndsAt: string | null;
+  cancelAtPeriodEnd: boolean;
+  provider: "none" | "simulated" | "paystack" | "manual";
+  deletionScheduledFor: string | null;
+  entitlements: Entitlement[];
+  role: Organisation["role"];
+  checkout: { available: boolean; provider: string | null };
+}
+
+export interface BillingDetail {
+  subscription: { planKey: string; status: SubscriptionStatus; provider: string } | null;
+  checkouts: {
+    id: string;
+    planKey: string;
+    provider: string;
+    status: "pending" | "completed" | "expired";
+    createdAt: string;
+    completedAt: string | null;
+  }[];
+  events: {
+    id: string;
+    provider: string;
+    eventType: string;
+    occurredAt: string;
+    receivedAt: string;
+    outcome: "applied" | "ignored" | "stale" | "unmatched";
+    detail: string | null;
+  }[];
+}
+
+export interface ReportFacts {
+  project: { name: string; code: string; client: string; status: string; health: string };
+  period: { start: string; end: string; days: number };
+  tickets: { received: number; resolved: number; open: number; avgResolutionHours: number | null };
+  investigations: { completed: number; failed: number };
+  agentRuns: { total: number; completed: number; failed: number; successRate: number | null };
+  workflowRuns: { total: number; completed: number; failed: number };
+  approvals: { pending: number };
+  ai: { costUsd: number; calls: number };
+  mcp: { connections: number; unhealthy: number; executions: number; failedExecutions: number };
+  knowledge: { documents: number; added: number };
+}
+
+export interface Report {
+  id: string;
+  projectId: string;
+  projectName: string;
+  projectCode: string;
+  title: string;
+  periodStart: string;
+  periodEnd: string;
+  summarySource: "facts" | "ai";
+  scheduleId: string | null;
+  createdAt: string;
+}
+
+export interface ReportDetail extends Report {
+  organisationId: string;
+  facts: ReportFacts;
+  summary: string;
+  aiNote: string | null;
+  generatedByName: string | null;
+  canDelete: boolean;
+}
+
+export interface ReportSchedule {
+  id: string;
+  projectId: string;
+  projectName: string;
+  projectCode: string;
+  name: string;
+  frequency: "daily" | "weekly" | "monthly";
+  timeOfDay: string;
+  timezone: string;
+  dayOfWeek: number | null;
+  dayOfMonth: number | null;
+  recipients: string[];
+  aiSummary: boolean;
+  active: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  createdAt: string;
+  canManage: boolean;
+}
+
+export interface DataExport {
+  id: string;
+  scope: "organisation" | "account";
+  organisationId: string | null;
+  status: "queued" | "running" | "ready" | "failed" | "expired";
+  sizeBytes: number | null;
+  sha256: string | null;
+  error: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface Onboarding {
+  steps: { key: string; title: string; done: boolean; href: string }[];
+  completed: number;
+  total: number;
+}
+
+export interface PlatformStatus {
+  signupInviteOnly: boolean;
+  selfServeBilling: boolean;
 }

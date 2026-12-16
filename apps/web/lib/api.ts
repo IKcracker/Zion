@@ -91,3 +91,17 @@ export const qs = (params: Record<string, string | undefined>) => {
   const text = search.toString();
   return text ? `?${text}` : "";
 };
+
+/** Public, unauthenticated reads (plans, platform status). Null when the API cannot answer. */
+export async function publicGet<T>(path: string): Promise<T | null> {
+  try {
+    const response = await fetch(`${apiBaseUrl()}/api/v1${path}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) return null;
+    return ((await response.json()) as Envelope<T>).data;
+  } catch {
+    return null;
+  }
+}

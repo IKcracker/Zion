@@ -18,9 +18,17 @@ export default function SettingsPage({ params }: PageProps<"/w/[orgSlug]/setting
       <PageHeader
         title="Organisation settings"
         actions={
-          <Link className="text-sm text-primary hover:underline" href="settings/integrations">
-            Ticket integrations
-          </Link>
+          <nav aria-label="Settings" className="flex flex-wrap gap-4 text-sm">
+            <Link className="text-primary hover:underline" href="settings/billing">
+              Plan and billing
+            </Link>
+            <Link className="text-primary hover:underline" href="settings/data">
+              Data and privacy
+            </Link>
+            <Link className="text-primary hover:underline" href="settings/integrations">
+              Ticket integrations
+            </Link>
+          </nav>
         }
       />
       <Suspense fallback={<ListSkeleton rows={5} />}>
@@ -125,7 +133,11 @@ async function Settings({ params }: Pick<PageProps<"/w/[orgSlug]/settings">, "pa
             <dt className="text-muted-foreground">Slug</dt>
             <dd className="font-mono">{org.slug}</dd>
             <dt className="text-muted-foreground">Plan</dt>
-            <dd>{label(org.plan)}</dd>
+            <dd>
+              <Link className="text-primary hover:underline" href="settings/billing">
+                {label(org.plan)}
+              </Link>
+            </dd>
             <dt className="text-muted-foreground">Status</dt>
             <dd>{label(org.status)}</dd>
             <dt className="text-muted-foreground">Created</dt>

@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { supabaseEnv } from "./lib/env";
 
-const PROTECTED = [/^\/w\//, /^\/workspaces/, /^\/account/];
+const PROTECTED = [/^\/w\//, /^\/workspaces/, /^\/account/, /^\/billing\//];
 
 /**
  * Refreshes the Supabase session cookie and redirects signed-out visitors away from app routes.

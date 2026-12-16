@@ -3,8 +3,10 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
+import { publicGet } from "@/lib/api";
 import { safeNext, siteUrl } from "@/lib/env";
 import { AuthNotConfiguredError, createSupabase } from "@/lib/supabase/server";
+import type { PlatformStatus } from "@/lib/types";
 
 const email = z.email("Enter a valid email address.").trim().toLowerCase().max(254);
 const password = z.string().min(8, "Use at least 8 characters.").max(72);
@@ -54,7 +56,20 @@ export async function signUp(_: ActionState | undefined, form: FormData): Promis
       emailRedirectTo: `${siteUrl()}/auth/callback?next=${encodeURIComponent(safeNext(form.get("next")))}`,
     },
   });
-  if (result.error) return { error: result.error.message };
+  if (result.error) {
+    // The private-beta gate (D-065) refuses the insert in the database; the auth server reports it
+    // only as a database error, so check whether sign-up is invitation-only before saying so.
+    if (result.error.status === 500 || /database error/i.test(result.error.message)) {
+      const status = await publicGet<PlatformStatus>("/platform/status");
+      if (status?.signupInviteOnly) {
+        return {
+          error:
+            "Sign-up is by invitation during the private beta. Use the email address your invitation was sent to.",
+        };
+      }
+    }
+    return { error: result.error.message };
+  }
   if (result.data.session) redirect(safeNext(form.get("next")));
   return { ok: true, message: "Check your inbox to confirm your email address, then sign in." };
 }

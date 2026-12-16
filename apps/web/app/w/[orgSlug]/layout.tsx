@@ -1,10 +1,13 @@
 import { Skeleton } from "@zion/ui/components/states";
 import Link from "next/link";
 import { Suspense } from "react";
+import { PlanNotice } from "@/components/billing";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { UserMenu } from "@/components/user-menu";
 import { WorkspaceNav } from "@/components/workspace-nav";
+import { apiGet } from "@/lib/api";
 import { getMe, getWorkspace } from "@/lib/data";
+import type { OrganisationPlan } from "@/lib/types";
 
 /**
  * Workspace shell. The frame is static; everything that needs the session streams in behind
@@ -39,7 +42,12 @@ export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[o
             <WorkspaceNav orientation="horizontal" />
           </Suspense>
         </div>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">
+          <Suspense fallback={null}>
+            <PlanBanner params={params} />
+          </Suspense>
+          {children}
+        </main>
       </div>
     </div>
   );
@@ -49,4 +57,17 @@ async function Switcher({ params }: Pick<LayoutProps<"/w/[orgSlug]">, "params">)
   const { orgSlug } = await params;
   const [me, org] = await Promise.all([getMe(), getWorkspace(orgSlug)]);
   return <OrgSwitcher current={org.slug} organisations={me.organisations} />;
+}
+
+/** Trial ending, failed payment, inactive plan or scheduled deletion; nothing otherwise (D-061). */
+async function PlanBanner({ params }: Pick<LayoutProps<"/w/[orgSlug]">, "params">) {
+  const { orgSlug } = await params;
+  const org = await getWorkspace(orgSlug);
+  const plan = await apiGet<OrganisationPlan>(`/organisations/${org.id}/plan`).catch(() => null);
+  if (!plan) return null;
+  return (
+    <div className="mb-6 empty:hidden">
+      <PlanNotice plan={plan} base={`/w/${org.slug}`} />
+    </div>
+  );
 }

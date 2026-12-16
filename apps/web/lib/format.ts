@@ -271,4 +271,66 @@ export const NOTIFICATION_LABEL: Record<string, string> = {
   "run.failed": "Failed runs",
   "run.completed": "Completed manual runs",
   "workflow.message": "Workflow messages",
+  "billing.notice": "Billing notices",
+  "report.ready": "Scheduled reports",
+  "export.ready": "Data exports",
 };
+
+// ── Commercial launch (Phase 7) ─────────────────────
+export const ENTITLEMENT_LABEL: Record<string, string> = {
+  clients: "Clients",
+  projects: "Projects",
+  members: "Members",
+  mcp_connections: "MCP connections",
+  agents: "Agents",
+  report_schedules: "Scheduled reports",
+  custom_agents: "Custom agents",
+  automated_support: "Automated support",
+  visual_workflows: "Visual workflows",
+};
+/** Limits are numeric; the rest are on/off features. */
+export const LIMIT_KEYS = [
+  "clients",
+  "projects",
+  "members",
+  "mcp_connections",
+  "agents",
+  "report_schedules",
+];
+export const SUBSCRIPTION_TONE: Record<string, Tone> = {
+  trialing: "info",
+  active: "success",
+  past_due: "warning",
+  canceled: "error",
+};
+export const EXPORT_TONE: Record<string, Tone> = {
+  queued: "neutral",
+  running: "info",
+  ready: "success",
+  failed: "error",
+  expired: "neutral",
+};
+export const BILLING_OUTCOME_TONE: Record<string, Tone> = {
+  applied: "success",
+  ignored: "neutral",
+  stale: "neutral",
+  unmatched: "warning",
+};
+/** A monthly plan price; null means the plan is arranged by agreement. */
+export const formatPrice = (cents: number | null, currency: string) =>
+  cents === null
+    ? "By agreement"
+    : new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency,
+        maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
+      }).format(cents / 100);
+export const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];

@@ -8,7 +8,9 @@ import {
   Bug,
   Building2,
   BookOpen,
+  FileText,
   LifeBuoy,
+  MessageSquare,
   FolderKanban,
   Gauge,
   LayoutDashboard,
@@ -35,10 +37,12 @@ const ITEMS = [
   { href: "/mcp", label: "MCP", icon: Plug },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/notifications", label: "Notifications", icon: Bell },
+  { href: "/reports", label: "Reports", icon: FileText },
   { href: "/usage", label: "Usage", icon: Gauge },
   { href: "/team", label: "Team", icon: Users },
   { href: "/activity", label: "Activity", icon: Activity },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/feedback", label: "Feedback", icon: MessageSquare },
 ];
 
 /** Reads the slug from the URL on the client, so the shell needs no server data to render. */
