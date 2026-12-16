@@ -28,6 +28,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@types/node": "^22.15.0",
+    "axe-core": "^4.14.1",
     "prettier": "^3.10.3",
     "supabase": "^3.6.0",
     "turbo": "^2.11.14",
