@@ -1,6 +1,6 @@
 # Development plan
 
-114 issues in 8 phases (blueprint Part 17), plus Phase 8 (ZION-115 to ZION-120, D-068). Status: ✅ done · 🟡 partial · ⬜ not started.
+114 issues in 8 phases (blueprint Part 17), plus Phase 8 (ZION-115 to ZION-121, D-068). Status: ✅ done · 🟡 partial · ⬜ not started.
 Each phase gets a branch `feat/ZION-<first issue>-<slug>`, a PR into `main`, and an entry in
 [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md). The next phase starts only after acceptance and
 review. The timeline is illustrative, not a commitment.
@@ -187,23 +187,25 @@ review gate before autonomous agents was waived by the product owner (D-050).
 
 ## Phase 7 — Commercial launch (weeks 27–30) · `feat/ZION-100-commercial-launch`
 
-| Issue    | Title                | Status |
-| -------- | -------------------- | ------ |
-| ZION-100 | Plans                | ✅     |
-| ZION-101 | Billing provider     | 🟡 (1) |
-| ZION-102 | Entitlements         | ✅     |
-| ZION-103 | Usage dashboard      | ✅     |
-| ZION-104 | Project reporting    | ✅     |
-| ZION-105 | Scheduled reporting  | ✅ (2) |
-| ZION-106 | Marketing website    | ✅     |
-| ZION-107 | Product docs         | ✅     |
-| ZION-108 | Onboarding guides    | ✅     |
-| ZION-109 | Privacy and terms    | 🟡 (3) |
-| ZION-110 | Export and deletion  | ✅     |
-| ZION-111 | Security and pentest | 🟡 (4) |
-| ZION-112 | Load and recovery    | 🟡 (5) |
-| ZION-113 | Private beta         | 🟡 (6) |
-| ZION-114 | Production launch    | ⬜ (7) |
+| Issue                                                                                             | Title                | Status |
+| ------------------------------------------------------------------------------------------------- | -------------------- | ------ |
+| ZION-100                                                                                          | Plans                | ✅     |
+| ZION-101                                                                                          | Billing provider     | 🟡 (1) |
+| ZION-102                                                                                          | Entitlements         | ✅     |
+| ZION-103                                                                                          | Usage dashboard      | ✅     |
+| ZION-104                                                                                          | Project reporting    | ✅     |
+| ZION-105                                                                                          | Scheduled reporting  | ✅ (2) |
+| ZION-106                                                                                          | Marketing website    | ✅     |
+| ZION-107                                                                                          | Product docs         | ✅     |
+| ZION-108                                                                                          | Onboarding guides    | ✅     |
+| ZION-109                                                                                          | Privacy and terms    | 🟡 (3) |
+| ZION-110                                                                                          | Export and deletion  | ✅     |
+| ZION-111                                                                                          | Security and pentest | 🟡 (4) |
+| (5) An independent review of the Phase 8 changes (seven findings, all fixed) and a browser review |
+| of 32 pages at desktop and phone sizes (D-072, `IMPLEMENTATION_LOG.md`).                          |
+| ZION-112                                                                                          | Load and recovery    | 🟡 (5) |
+| ZION-113                                                                                          | Private beta         | 🟡 (6) |
+| ZION-114                                                                                          | Production launch    | ⬜ (7) |
 
 (1) The provider interface, the simulated provider and the Paystack adapter are built; payments
 were tested end to end with the simulated provider only. Paystack needs the owner's decision on
@@ -234,6 +236,7 @@ any launch gate (D-068).
 | ZION-118 | Functional review                | ✅ (3) |
 | ZION-119 | Content-Security-Policy          | ✅ (4) |
 | ZION-120 | Review report and launch gates   | ✅     |
+| ZION-121 | Final check: logic and UI/UX     | ✅ (5) |
 
 (1) Nine scenarios, 44 system checks, run in CI with a scripted model. Grading a real model needs
 a key, a paid run and a reviewer (`docs/AI_EVALUATION.md`). (2) 25 findings, 24 fixed, 1 accepted

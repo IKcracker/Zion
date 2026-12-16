@@ -329,6 +329,10 @@ request_id)` for request-key lookups.
 - **API-only access:** every public table has a restrictive policy `zion_api_only`. It passes
   only when `private.via_api()` is true, which needs `zion.api_session = 'on'`, set by the
   API's scoped transaction. New tables need the policy too, and the migration test checks it.
+- **Account deletion (D-072, `20261219120000_account_deletion_guards`):** the guards on
+  `ai_messages`, `agents`, `workflows`, `mcp_executions`, `approval_requests` and
+  `project_memories` let a person column become null once that user is gone
+  (`private.user_erased(old, new)`), and nothing else.
 - **Triggers:** `check_tool_scope` on `approval_requests` and `mcp_executions` (the tool must
   match the environment, organisation and connection); `guard_tool_review` on `mcp_tools`;
   `guard_retention_change` on `organisations` (owner only). `guard_member_change` now takes an

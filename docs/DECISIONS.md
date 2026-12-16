@@ -767,3 +767,29 @@ serve prerendered shells, and Next.js applies nonces only during per-request ren
 nonce policy would mean turning static shells off. Next's hash-based alternative (SRI) is
 experimental. Both trade-offs should be revisited after launch. Development adds `'unsafe-eval'`
 for React's debugging.
+
+## D-072 — Final check: account deletion through guards, trigger retries · Accepted · 2026-12-16
+
+**Deleting an account.** Columns that name a person are `on delete set null`. The foreign key
+clears them with an UPDATE, and that UPDATE runs the table's guard trigger. Six guards refused it
+(AI messages, agents, workflows, tool executions, approvals, project memories), so anyone who had
+used those features could not delete their account. Each guard now accepts one extra change: a
+person column becoming null **once that user no longer exists** (`private.user_erased`). While
+the user exists the old rules hold, so nobody can blank their own name to get round a four-eyes
+rule. An agent or workflow whose run-as person is deleted keeps `run_as` null: its triggers are
+skipped and a run in flight fails with a clear message, until someone publishes it again.
+
+**Automation triggers that fail to start.** A failure is now sorted into two kinds. A passing
+failure (lost connection, deadlock, lock timeout, the queue being away) leaves the event
+undispatched, or puts the schedule slot back, and the next tick fires it again; the run's dedup
+key makes a repeat harmless. This is retried for ten minutes, then dropped. A refusal (a plan
+that no longer includes workflows, a refused write) is skipped at once. Both are logged by the
+worker; before, both were dropped silently.
+
+**Evidence labels** are assigned by the database at insert time under the same lock the notes
+route uses, so a note added during a run cannot take the label the worker was about to use.
+
+**Wrapper-tag escaping stays as it is** (D-070): every Zion wrapper tag in untrusted text is
+escaped, opening tags included. The cost is that source code such as `<input>` or `<Ticket>`
+reads `&lt;input` to the model. The prompt now says so, and when a proposed code change was
+copied in the escaped form, delivery matches it against the real file in its real form.

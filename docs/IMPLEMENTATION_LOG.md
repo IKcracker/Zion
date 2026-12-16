@@ -1185,7 +1185,7 @@ The security and functional review owed since D-050, now covering Phases 0–7 (
 5. private beta
 6. release approval
 
-## Phase 8 — Review and AI evaluation · ZION-115 to ZION-120 · 2026-12-16
+## Phase 8 — Review and AI evaluation · ZION-115 to ZION-121 · 2026-12-16
 
 Branch `feat/ZION-115-review-ai-evaluation`. Phase 8 is not part of the blueprint's plan (D-068).
 It covers two pieces of work, both done before any launch gate:
@@ -1275,7 +1275,7 @@ Test types:
 | CSP header and public pages on the dev server            | live | header present; `/`, `/login`, `/pricing`, docs 200; no outside resources in the HTML; 404 page renders             |
 
 Not run: a real AI model; a browser check of the CSP for violations; an automated accessibility
-audit; a Data API request with a real user token (simulated in psql with the same role and claims).
+audit. (The Data API request with a real user token was run in the final check below.)
 
 ### Known limitations
 
@@ -1294,3 +1294,62 @@ audit; a Data API request with a real user token (simulated in psql with the sam
 3. Set up staging with `public` removed from the Data API.
 4. Then the remaining launch gates in D-066: external penetration test, legal review, Paystack
    test mode, staging load and recovery, private beta, release approval.
+
+### Final check (ZION-121) · 2026-12-16
+
+Two passes over the finished phase: an independent review of the Phase 8 code changes, and a
+review of the web app in a real browser (headless Chrome) at 1280×800 and 390×844.
+
+**Logic: seven findings from the independent review, all confirmed in the code and fixed (D-072).**
+
+- **Account deletion** failed for anyone who had sent an AI message, published an agent or
+  workflow, requested a tool call or proposed a project memory: six guard triggers refused the
+  foreign key's `set null`. Found by the new test, then measured on local Supabase (each delete
+  rolled back): 4 of 26 accounts could not be deleted before, all 26 can after.
+- **Automation triggers** that failed to start were dropped silently. Passing failures are now
+  retried for ten minutes; refusals are skipped; both are logged by the worker.
+- **Workflow engine:** a worker whose lease had lapsed could cancel the approvals and child runs
+  of a run another worker had since parked. It now closes children only when the run was
+  cancelled or failed. A lost lease in the middle of a pass is handled by the same check.
+- **Evidence labels** are assigned at insert time under the notes route's lock.
+- **Proposed code changes** copied from escaped evidence (`&lt;input`) are matched against the
+  real file in its real form; the investigation prompt explains the escaping.
+- **Account export** keeps the person's rows whose organisation was deleted, and no longer
+  includes an organisation they left.
+- **Error message** for a workflow that names a deleted tool or agent.
+
+**UI and UX.**
+
+- **Prerender error fixed:** every signed-in page logged "Next.js encountered the unstable value
+  `Date.now()` while prerendering" (shown as "1 Issue" in the dev overlay). Supabase's session
+  check reads the clock; `createSupabase` now awaits `io()` first, as the Next.js 16 docs direct.
+- **Navigation** grouped into five sections, sticky, with badges for approvals and unread
+  notifications; on phones a Menu button opens it as a sheet.
+- **Dashboard** shows what is waiting for a person before the organisation's counts.
+- **Phone layout:** the ticket page was 669px wide on a 390px screen (cards grew to fit a long
+  line, hiding buttons). `Card` is now `min-w-0`.
+- **Wording:** "Health not set"; project dates hidden when neither is set; a reply draft says "a
+  person sends it once approved" until it is sent; the comment box and chat box have clearer
+  placeholders.
+- New endpoint `GET /organisations/:orgId/attention`.
+
+**Database:** one migration, `20261219120000_account_deletion_guards` (applied to local Supabase).
+
+**Commands and actual results**
+
+| Command or check                                        | Kind | Result                                                                       |
+| ------------------------------------------------------- | ---- | ---------------------------------------------------------------------------- |
+| `pnpm vitest run`                                       | mock | 20 files, 97 tests passed                                                    |
+| `pnpm --filter @zion/api eval --scripted`               | mock | system checks 44/44                                                          |
+| `CI=true pnpm turbo run lint typecheck build`           | —    | 47/47 tasks                                                                  |
+| `npx prettier --check .`                                | —    | clean                                                                        |
+| `pnpm db:check`                                         | mock | 5/5                                                                          |
+| Delete every local account in a rolled-back transaction | live | 26 of 26 succeed (before: 22 of 26)                                          |
+| Data API with a real user's token                       | live | read returns `[]`; insert refused (403); Zion's API returns the organisation |
+| 32 pages in headless Chrome, 1280×800                   | live | no console errors, no CSP violations                                         |
+| 32 pages in headless Chrome, 390×844                    | live | none wider than the screen (ticket page was 669px before)                    |
+
+The review used a temporary organisation and account in local Supabase, created through the API
+and deleted afterwards with an `organisation.purged` audit entry.
+
+Still not run: a real AI model; an automated accessibility audit; CI.

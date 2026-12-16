@@ -201,6 +201,23 @@ and covered by a test, unless the table says otherwise (D-069, D-070).
 
 The Content-Security-Policy is in place (D-071, inline scripts allowed).
 
+A second, independent review of the Phase 8 changes themselves found seven more issues, none of
+them a way past isolation; all are fixed (D-072):
+
+- Account deletion was blocked by six guard triggers for anyone who had used AI chat, agents,
+  workflows, tool calls or project memories. This is the erasure right in the privacy policy.
+- Automation triggers that failed to start were dropped without a log entry.
+- A stale workflow worker could cancel the approvals of a run another worker had parked.
+- A note added while an investigation ran could collide with the worker's next evidence label
+  and fail the investigation.
+- Escaping wrapper tags made a quoted snippet such as `<input>` not match the repository file.
+- Account exports dropped the person's own rows whose organisation had been deleted, and still
+  included the row of an organisation they had left.
+- A workflow naming a deleted agent failed with a message about "another project".
+
+The Data API was also tried with a real signed-in user's token against local Supabase: reads
+return no rows and writes are refused, while Zion's API returns the same person's data.
+
 Still open before launch (D-066):
 
 - External penetration test.
