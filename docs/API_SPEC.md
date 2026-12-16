@@ -276,11 +276,43 @@ queued: `POST …/run` answers 202 `{id, queued}`.
 MCP approvals raised by agents or workflows appear in `/approvals` with `channel: "automation"`,
 `agentRunId` or `workflowRunId`; deciding one queues the run to resume. API version 0.7.0.
 
+### Phase 7 — Commercial launch (`/api/v1`, same auth and 404/403 rules)
+
+Plan limits and inactive subscriptions are enforced by the database and surface as **402
+`PLAN_LIMIT`** with a message naming the limit. Owners manage billing, exports and deletion; every
+member sees the plan. API version 0.8.0.
+
+| Method                | Path                                                       | Notes                                                                                                                                     |
+| --------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| GET                   | `/plans` · `/platform/status`                              | **Public.** Active plans with entitlements · `{signupInviteOnly, selfServeBilling}`                                                       |
+| GET                   | `/organisations/:id/plan`                                  | Members; plan, status, dates, entitlements with `used`, `checkout: {available, provider}`                                                 |
+| GET                   | `/organisations/:id/billing`                               | Owner; subscription, last checkouts and billing events                                                                                    |
+| POST                  | `/organisations/:id/billing/checkout`                      | Owner; `{planKey}` → `{reference, url}` (provider's hosted page); 409 while deletion is scheduled                                         |
+| POST                  | `/organisations/:id/billing/cancel` · `/refresh`           | Owner; cancel at period end (409 for trials and agreements) · re-read the provider's state                                                |
+| POST                  | `/billing/simulated/complete`                              | Development only; owner of the checkout; `{reference}` → signed event through the webhook path                                            |
+| POST                  | `/billing/webhooks/:provider`                              | **Public, signature-authenticated** (`simulated`: `x-zion-signature`; `paystack`: `x-paystack-signature`); 401 bad signature; `{outcome}` |
+| GET · GET             | `/reports?organisationId=&projectId=` · `/reports/:id`     | Reports on visible projects · detail with `facts`, `summary`, `summarySource`, `aiNote`, `canDelete`                                      |
+| POST · DELETE         | `/projects/:id/reports` · `/reports/:id`                   | `{days?, title?, aiSummary?}` → 201 · project managers                                                                                    |
+| GET                   | `/report-schedules?organisationId=&projectId=`             | With `canManage`                                                                                                                          |
+| POST · PATCH · DELETE | `/projects/:id/report-schedules` · `/report-schedules/:id` | `{name, frequency, timeOfDay, timezone, dayOfWeek?, dayOfMonth?, recipients[], aiSummary, active}`; recipients must be members            |
+| GET · POST            | `/data-exports?scope=&organisationId=` · `/data-exports`   | `{scope: organisation, organisationId}` (owner) or `{scope: account}` → 202 `{…, queued}`; one active per scope                           |
+| GET                   | `/data-exports/:id/download`                               | `application/gzip`; the requester (account) or an owner (organisation); 404 after expiry                                                  |
+| POST · DELETE         | `/organisations/:id/deletion`                              | Owner; `{confirmSlug}` schedules deletion in 30 days and cancels billing · cancel the deletion                                            |
+| DELETE                | `/me`                                                      | `{confirmEmail}`; 409 while the caller is an organisation's only owner                                                                    |
+| POST                  | `/feedback`                                                | `{organisationId?, kind, message, page?, rating?}` → 201                                                                                  |
+| GET · GET             | `/organisations/:id/features` · `/onboarding`              | Members; effective flags · setup checklist (counts only)                                                                                  |
+
+`GET /usage` also returns `byClient`, `byPurpose`, `byUser` (top 20), `byAgent` and `daily` for the rows the
+caller may see.
+
+**Operator CLI** (not HTTP): `pnpm --filter @zion/api ops beta:invite | flag:set | plan:grant |
+feedback:list | pilot:metrics` with `DATABASE_URL` (see `docs/LAUNCH_RUNBOOK.md`).
+
 ## Planned endpoints
 
 From the blueprint, §54–57:
 
 - **Phase 2 (deferred):** `/integrations/…` (templates and OAuth upstreams, D-021)
-- **Phase 7:** reports, billing
+- **Later:** platform-admin UI for the operator commands; usage-based billing
 
 Chat responses stream. Long-running investigations and agent runs return job identifiers.

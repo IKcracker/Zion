@@ -6,27 +6,31 @@ Zion centralises clients, projects, environments, MCP servers, AI providers, per
 knowledge, support investigations, agents, workflows and approvals, with strict tenant isolation.
 See [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md).
 
-> **Status:** Phases 0–6 built (foundation, tenancy, MCP, AI workspace, knowledge, support,
-> agents and workflows). See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) and
+> **Status:** Phases 0–7 built (foundation, tenancy, MCP, AI workspace, knowledge, support,
+> agents and workflows, commercial launch). Not deployed: production needs the launch gates in
+> [docs/LAUNCH_RUNBOOK.md](docs/LAUNCH_RUNBOOK.md). See
+> [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) and
 > [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md).
 
 ## Repository
 
-| Path                     | What                                                      |
-| ------------------------ | --------------------------------------------------------- |
-| `apps/web`               | Next.js 16 frontend (App Router, Tailwind v4, shadcn/ui)  |
-| `apps/api`               | Fastify REST API (`/api/v1`)                              |
-| `apps/mcp-gateway`       | MCP gateway (protocol endpoints arrive in Phase 2)        |
-| `apps/worker`            | BullMQ background worker                                  |
-| `packages/config`        | Env validation (Zod), shared ESLint config                |
-| `packages/http`          | Shared Fastify foundation: request IDs, envelopes, health |
-| `packages/observability` | Structured logging with secret redaction                  |
-| `packages/database`      | Postgres pool, migration loader, PGlite test harness      |
-| `packages/queue`         | Redis/BullMQ connection and queue defaults                |
-| `packages/types`         | Shared types (API envelopes, queue names)                 |
-| `packages/ui`            | Design tokens and shared React components                 |
-| `supabase/`              | Supabase config and SQL migrations                        |
-| `docs/`                  | Specification, architecture, security, decisions, log     |
+| Path                     | What                                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `apps/web`               | Next.js 16 frontend (App Router, Tailwind v4, shadcn/ui)                                                     |
+| `apps/api`               | Fastify REST API (`/api/v1`)                                                                                 |
+| `apps/mcp-gateway`       | MCP gateway (protocol endpoints arrive in Phase 2)                                                           |
+| `apps/worker`            | BullMQ background worker                                                                                     |
+| `packages/config`        | Env validation (Zod), shared ESLint config                                                                   |
+| `packages/http`          | Shared Fastify foundation: request IDs, envelopes, health                                                    |
+| `packages/observability` | Structured logging with secret redaction                                                                     |
+| `packages/database`      | Postgres pool, migration loader, PGlite test harness                                                         |
+| `packages/queue`         | Redis/BullMQ connection and queue defaults                                                                   |
+| `packages/types`         | Shared types (API envelopes, queue names)                                                                    |
+| `packages/ui`            | Design tokens and shared React components                                                                    |
+| `packages/<domain>`      | Business logic per area: auth, security, mcp, ai, knowledge, support, agents, workflows, billing, operations |
+| `scripts/`               | Load test and recovery drill (Phase 7)                                                                       |
+| `supabase/`              | Supabase config and SQL migrations                                                                           |
+| `docs/`                  | Specification, architecture, security, decisions, log                                                        |
 
 ## Prerequisites
 
@@ -143,6 +147,37 @@ from the app directory.
    ticket → agent → condition → approval → update ticket). Arrange and edit steps on the canvas,
    _Save draft_, fix any listed problems, _Publish_, then create a ticket in that project.
 5. **Notifications** shows approval requests and failed runs; mute kinds you don't want.
+
+### Billing, reports and privacy locally (Phase 7)
+
+1. Apply the new migration (`pnpm exec supabase migration up`) and keep the worker running: report
+   schedules (every 5 minutes), billing (every 30 minutes), maintenance (hourly) and data exports
+   run there.
+2. Every new workspace starts a 14-day Professional trial. **Settings → Plan and billing** shows
+   usage against the plan's limits; _Choose_ a plan opens the simulated checkout, and _Pay
+   (simulated)_ sends a signed event through the same webhook path a real provider would use. Plan
+   limits answer 402 and show why.
+3. **Reports**: generate a report for a project and period, or add a daily, weekly or monthly
+   schedule; scheduled reports arrive as in-app notifications.
+4. **Settings → Data and privacy** (owners): export the organisation or schedule its deletion (30
+   days, cancellable). **Account** exports or deletes your own data.
+5. Private beta, from the repository root (uses `DATABASE_URL`):
+
+   ```bash
+   pnpm --filter @zion/api ops flag:set signup.invite_only on
+   pnpm --filter @zion/api ops beta:invite person@example.com
+   pnpm --filter @zion/api ops pilot:metrics --days 30
+   ```
+
+6. Public pages: `/`, `/features`, `/integrations`, `/pricing`, `/docs`, `/status`, `/privacy`,
+   `/terms`.
+
+Load test and recovery drill (local stack only; see the scripts' headers):
+
+```bash
+node scripts/load/api-load.mjs --env apps/web/.env.local --users 20 --seconds 30
+node scripts/recovery/drill.mjs
+```
 
 Health endpoints: `GET /health` (liveness) and `GET /health/ready` (dependency readiness) on every
 backend service; `GET /health` on the web app. The home page shows live service status.

@@ -131,6 +131,22 @@ Phase 6 was started before the review (D-050). Add to the checklist:
 - An adversarial evaluation with real models: event and ticket text that tries to make an agent
   call tools, change its instructions or approve something.
 
+## Phase 7 additions to the review
+
+Phase 7 was also built before the review. Add to the checklist:
+
+- Entitlements: every limit and feature trigger (clients, projects including restores,
+  invitations, members, MCP connections, agents, report schedules; workflows, auto-investigation,
+  custom agents) and what an inactive subscription stops (D-061).
+- Billing: webhook signature over raw bytes, event deduplication, checkout matching by our own
+  reference, stale events; the Paystack adapter in its test mode before any real payment (D-060).
+- Reports: facts under the requester's access; the AI summary number check; schedule recipients
+  re-checked at delivery.
+- Privacy: export contents (no secrets), owner-only organisation export and deletion, the 30-day
+  purge, account deletion rules, retention cleanup (D-063, D-064).
+- Beta: invite-only sign-up trigger, the operator CLI's use of the service role.
+- The rate limit and security headers (D-067); the missing Content-Security-Policy.
+
 ## Gaps before production
 
 **Not yet tested live:**
@@ -158,8 +174,15 @@ Phase 6 was started before the review (D-050). Add to the checklist:
   Postgres; per-document access rules and external sync sources deferred; question embedding
   happens inside the request transaction.
 
+- **Commercial (Phase 7):** payments tested with the simulated provider only (Paystack needs the
+  owner's decision and a test-mode check); privacy policy and terms are drafts for legal review;
+  in-app report delivery only; no platform-admin UI (operator CLI); no Content-Security-Policy;
+  public routes need edge rate limits; a subscription stays set to cancel after a deletion is
+  cancelled (resubscribe from billing).
+
 **Operations:** no staging environment, backups, monitoring or alerting have been set up; no
-deployment has been made.
+deployment has been made. The launch runbook (`docs/LAUNCH_RUNBOOK.md`) lists what each needs;
+load and recovery tests have run against the local stack only.
 
 ## Branches and merge order
 
@@ -172,6 +195,7 @@ Each phase is a branch built on the previous one. Merge in order, each after rev
 5. `feat/ZION-056-knowledge-engine`
 6. `feat/ZION-069-support-debugging`
 7. `feat/ZION-085-agents-workflows`
+8. `feat/ZION-100-commercial-launch`
 
 ## Recommended next steps
 
@@ -185,4 +209,6 @@ Each phase is a branch built on the previous one. Merge in order, each after rev
 6. Phase 6 was also started before the review (D-050); include agents and workflows (above) and
    run the adversarial evaluation against them before enabling schedules or events on real
    projects.
-7. Then Phase 7 — commercial launch.
+7. Phase 7 is built (above). Production launch follows the gates in D-066 and
+   `docs/LAUNCH_RUNBOOK.md`: review, external penetration test, legal review, payment provider in
+   test mode, load and recovery on staging, a private beta, and the owner's release approval.

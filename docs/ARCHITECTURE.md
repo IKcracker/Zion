@@ -56,7 +56,11 @@ job definitions) and `@zion/workflows` (workflow definition schema and validatio
 templates, the execution engine, the dispatcher for schedules, events, approval expiry and
 recovery).
 
-Planned per blueprint §9, created when their phase starts: `billing` (Phase 7).
+Phase 7 added `@zion/billing` (plans and entitlement keys, the `BillingProvider` interface with the
+simulated and Paystack adapters, the pure subscription state machine, event processing, checkout,
+cancellation and the billing tick) and `@zion/operations` (report facts, AI summaries checked
+against them, schedules; data export, organisation purge, account deletion, maintenance; operator
+commands). `@zion/http` gained a per-process rate limiter.
 
 ## Code-sharing model
 
@@ -96,7 +100,11 @@ Phase 5 registers `investigation.run` (3 attempts for provider outages) and `tic
 `integration-sync`, and `support.sweep` every 5 minutes, which requeues lost investigations and
 approved proposals. Phase 6 registers `agent.run` on `ai-execution` and `workflow.advance` plus
 `automation.tick` (every 15 seconds: approval expiry, schedules, outbox events, recovery of lost
-jobs) on `workflow-execution`. Jobs carry ids only; each handler claims its row by status, so
+jobs) on `workflow-execution`. Phase 7 registers `reports.tick` (every 5 minutes) on `scheduled-reports`, `billing.tick` (every
+30 minutes: trial reminders and ends, scheduled cancellations, ended grace periods, abandoned
+checkouts, provider refresh near renewal) on `billing-events`, and `data.export` plus
+`maintenance.tick` (hourly: retention, expired and lost exports, organisation purges) on
+`maintenance`. Jobs carry ids only; each handler claims its row by status, so
 duplicates do nothing.
 
 ## MCP execution path (Phase 2)
@@ -180,6 +188,22 @@ workflow.advance ──> lease (120 s) → passes in topological order: start st
   agent · investigate · tool · knowledge · transform · condition · approval · update_ticket ·
   create_task · notify · wait → succeeded | waiting | awaiting_approval | failed (retry with backoff
   within the node's retries) → completed · failed · cancelled; record changes commit with their step
+```
+
+## Commercial path (Phase 7)
+
+```
+checkout ──> owner → POST …/billing/checkout → billing_checkouts row (id = reference) → provider's
+  hosted page → provider webhook → verify signature over raw bytes → billing_events (unique id;
+  duplicate → nothing) → match our checkout / subscription → stale? record only → transition
+  (pure) → subscriptions → refresh from provider → owners notified
+limits ──> every insert that counts (clients, projects, members, …) → trigger: advisory lock →
+  subscription_active? → used < limit? → else ZB402 → API 402 PLAN_LIMIT
+reports ──> facts = SQL aggregates for one project and period → optional AI summary as the person
+  (budget, model, submit_summary tool) → any figure not in the facts → discard → reports row;
+  schedules: reports.tick claims next_run_at (compare-and-set), checks each recipient's access
+exports ──> POST /data-exports → row (queued) → maintenance queue (job id = export id) → claim →
+  public tables by information_schema minus secrets → gzip → private file, 7 days → notify
 ```
 
 ## Environments

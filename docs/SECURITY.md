@@ -132,6 +132,38 @@ what that review should confirm.
 | Notifications          | In-app only, to active members, respecting each person's mutes; links are workspace-relative paths checked by a database constraint (D-058)                                                                                              |
 | Audit                  | Agents, workflows, their versions, triggers, runs and approvals audited by trigger; run steps append-only                                                                                                                                |
 
+### Added in Phase 7 (Commercial launch)
+
+| Area               | Control                                                                                                                                                                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entitlements       | Plan limits and features are enforced by database triggers under a per-organisation advisory lock, so the API, PostgREST and workers are all covered; the payment provider never decides entitlements (D-059, D-061)                                                         |
+| Payments           | Webhook signatures verified over the raw bytes; every event stored once (unique per provider and id); a payment activates only the organisation and plan of a checkout we created; stale events recorded, not applied; the provider's state re-read after each event (D-060) |
+| Owner-only actions | Checkout, cancellation, billing events, organisation export and deletion are owners only; members see the plan but never the provider token or customer ids                                                                                                                  |
+| Exports            | Only the public schema is exported (vault, API keys and webhook secrets live elsewhere); token hashes and search vectors left out; downloads go through the web server with the person's session; files expire after 7 days (D-063)                                          |
+| Deletion           | Organisation deletion waits 30 days and can be cancelled; account deletion refused for an organisation's only owner; append-only tables let the database null a deleted person's id but nothing else                                                                         |
+| Reports            | Facts computed by SQL under the requester's access; an AI summary is kept only if every number in it is in the facts; scheduled recipients re-checked for project access at delivery (D-062)                                                                                 |
+| Private beta       | Invite-only sign-up enforced by a trigger on `auth.users`; flags and plan grants only through the operator CLI with the database URL, audited (D-065)                                                                                                                        |
+| Abuse              | 600 requests a minute per person on the API (429 with `Retry-After`); public routes limited at the edge (D-067)                                                                                                                                                              |
+| Browser            | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS; `X-Powered-By` removed                                                                                                                                                     |
+
+**ZION-111 assessment (internal, 2026-12-16).** Done:
+
+- An automated sweep requests every organisation-scoped API route as a member of another
+  organisation and expects 404 (`apps/api/src/phase7.test.ts`, "never serves another tenant's
+  data on any route").
+- `pnpm audit --prod` found no known vulnerabilities.
+- A secret-pattern scan of tracked and new files found nothing; only `.env.example` is tracked.
+- A live check confirmed the security headers, signed-out redirects, the forged-webhook 401 and
+  the 429 response.
+
+Open before launch (D-066):
+
+- An external penetration test.
+- A Content-Security-Policy (Next.js needs nonces or hashes for its inline scripts; not set yet).
+- Edge rate limits for public routes.
+- Confirming the Paystack webhook signature with a test-mode account.
+- The adversarial prompt-injection evaluation owed since Phase 3.
+
 ## Required architecture (all phases)
 
 - **Isolation:** RLS + server authorisation + scoped membership + composite keys. Organisation

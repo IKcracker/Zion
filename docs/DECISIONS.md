@@ -592,7 +592,7 @@ workflow `notify` messages:
 - **Recipients:** approval notices go to project approvers other than the run's identity.
 - **Muting:** people can mute each kind. Pending approvals still appear on the Approvals page.
 
-## D-059 — Plans and entitlements live in the database; new organisations get a trial · Accepted · 2026-12-17
+## D-059 — Plans and entitlements live in the database; new organisations get a trial · Accepted · 2026-12-16
 
 - **Plans:** Starter, Professional, Business (blueprint §65 prices and limits) and Enterprise
   (agreement only). `subscription_plans` and `plan_entitlements` are the single source; the
@@ -607,7 +607,7 @@ workflow `notify` messages:
   existed before this migration got the same trial from the day it ran.
 - **Downgrades:** existing records stay; only new ones are refused while over a limit.
 
-## D-060 — Payment provider behind an interface; Paystack proposed; simulated provider locally · Proposed · 2026-12-17
+## D-060 — Payment provider behind an interface; Paystack proposed; simulated provider locally · Proposed · 2026-12-16
 
 - **Interface:** `BillingProvider` (blueprint §66): `createCheckout`, `getSubscription`,
   `cancelSubscription`, `verifyWebhook`. Entitlements never depend on the provider.
@@ -628,7 +628,7 @@ workflow `notify` messages:
 - **Manual agreements:** enterprise and invoiced customers are set by an operator
   (`pnpm --filter @zion/api ops plan:grant`), with `provider = manual`.
 
-## D-061 — What happens when a subscription is not active · Accepted · 2026-12-17
+## D-061 — What happens when a subscription is not active · Accepted · 2026-12-16
 
 - **Active means:** trialing before the trial ends; active until the paid period ends plus 3
   days; past due within 7 days' grace; never while the organisation is scheduled for deletion.
@@ -639,7 +639,7 @@ workflow `notify` messages:
   lock), so the API, PostgREST and workers are all covered; the AI budget check adds the same
   rule for model calls.
 
-## D-062 — Reports: facts from the database, AI summary only if its figures check out · Accepted · 2026-12-17
+## D-062 — Reports: facts from the database, AI summary only if its figures check out · Accepted · 2026-12-16
 
 - **Facts:** computed by SQL for one project and period (tickets, investigations, agent and
   workflow runs, pending approvals, AI cost, MCP health and calls, knowledge).
@@ -652,7 +652,7 @@ workflow `notify` messages:
 - **Report templates** (blueprint table list) are not a separate table: the schedule holds the
   configuration.
 
-## D-063 — Data export and deletion · Accepted · 2026-12-17
+## D-063 — Data export and deletion · Accepted · 2026-12-16
 
 - **Exports:** owners export the organisation; anyone can export their own account data. The
   worker writes gzip-compressed JSON to `private.data_export_files` (no object storage is in use
@@ -665,7 +665,7 @@ workflow `notify` messages:
   account is deleted and their memberships with it. Records they authored follow each table's
   existing rule (kept without the author, or deleted with them).
 
-## D-064 — Retention policy · Accepted · 2026-12-17
+## D-064 — Retention policy · Accepted · 2026-12-16
 
 `organisations.retention_days` (30–3650, default 365) now drives a daily cleanup of operational
 history: audit entries, finished agent and workflow runs, notifications (at most 180 days), MCP
@@ -673,7 +673,7 @@ health checks (at most 90 days) and dispatched events (30 days). Business record
 projects, tickets, knowledge, conversations — and cost history are kept until people delete
 them. Audit entries of deleted organisations are kept 90 days for incident response.
 
-## D-065 — Private beta controls · Accepted · 2026-12-17
+## D-065 — Private beta controls · Accepted · 2026-12-16
 
 - **Feature flags:** global flags with per-organisation overrides: `signup.invite_only`,
   `billing.self_serve`, `reports.ai_summary`.
@@ -683,10 +683,25 @@ them. Audit entries of deleted organisations are kept 90 days for incident respo
 - **Operator tooling:** no platform-admin UI yet; `pnpm --filter @zion/api ops` manages beta
   invitations, flags, plan grants, feedback and pilot metrics with the database URL.
 
-## D-066 — Launch gates · Accepted · 2026-12-17
+## D-066 — Launch gates · Accepted · 2026-12-16
 
 Production launch (ZION-114) needs, in order: the security and functional review owed since
 D-050; an external penetration test; legal review of the privacy policy and terms; a confirmed
 payment provider (D-060) tested in its test mode; load and recovery tests against staging; pilot
 feedback; and the owner's explicit release approval. Nothing is deployed to production without
 that approval.
+
+## D-067 — Per-person API rate limit; exports recover from crashes · Accepted · 2026-12-16
+
+- **Rate limit:** the API allows each signed-in person `API_RATE_LIMIT_PER_MINUTE` requests a
+  minute (default 600, 0 turns it off), counted per process in memory with a fixed window;
+  over the limit it answers 429 `RATE_LIMITED` with `Retry-After`. With several API instances the
+  effective limit is per instance. Public routes (plans, platform status, billing webhooks, MCP
+  and ticket webhooks) are not counted here: the edge (load balancer or CDN) limits them by IP
+  before launch (`docs/LAUNCH_RUNBOOK.md`).
+- **Export recovery:** the export job id is the export id (BullMQ refuses `:` in custom ids, so
+  the queue key is `data.export-<id>`). A redelivered job (a worker crashed mid-build) may
+  reclaim its `running` export; the file is written with an upsert, and a failure is recorded
+  only while the export is still running, so a late duplicate cannot fail a finished export. The
+  hourly maintenance tick builds exports still queued after 10 minutes (the request succeeded
+  but the queue was unavailable).

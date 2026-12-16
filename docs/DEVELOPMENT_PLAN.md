@@ -7,18 +7,18 @@ review. The timeline is illustrative, not a commitment.
 
 ## Phase 0 — Foundation (weeks 1–2) · branch `feat/ZION-001-foundation`
 
-| Issue    | Task                            | Status | Notes                                                                                                 |
-| -------- | ------------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
-| ZION-001 | Turborepo + pnpm workspace      | ✅     | pnpm 12, turbo 2                                                                                      |
-| ZION-002 | TypeScript, linting, formatting | ✅     | strict + `noUncheckedIndexedAccess`; ESLint flat; Prettier                                            |
-| ZION-003 | Next.js application             | ✅     | moved to `apps/web`; status page; `/health`                                                           |
-| ZION-004 | Fastify API                     | ✅     | envelopes, request IDs, health/readiness, `/api/v1`                                                   |
-| ZION-005 | Local Supabase                  | 🟡     | `supabase/config.jsonc` committed; `pnpm db:start` needs Docker (not on the dev machine yet)          |
-| ZION-006 | Redis + background workers      | ✅     | BullMQ worker, dispatch registry, `docker-compose.yml`. Live Redis round trip not yet run (no Docker) |
-| ZION-007 | Migration workflow              | ✅     | `supabase/migrations` + PGlite harness (`pnpm db:check`)                                              |
-| ZION-008 | Shared UI library               | ✅     | `@zion/ui` tokens, Button, Card, StatusBadge, shadcn config                                           |
-| ZION-009 | CI validation                   | ✅     | `.github/workflows/ci.yml`                                                                            |
-| ZION-010 | Architecture docs + CLAUDE.md   | ✅     | `docs/*`, `CLAUDE.md`, `README.md`, `.env.example`                                                    |
+| Issue    | Task                            | Status | Notes                                                                                   |
+| -------- | ------------------------------- | ------ | --------------------------------------------------------------------------------------- |
+| ZION-001 | Turborepo + pnpm workspace      | ✅     | pnpm 12, turbo 2                                                                        |
+| ZION-002 | TypeScript, linting, formatting | ✅     | strict + `noUncheckedIndexedAccess`; ESLint flat; Prettier                              |
+| ZION-003 | Next.js application             | ✅     | moved to `apps/web`; status page; `/health`                                             |
+| ZION-004 | Fastify API                     | ✅     | envelopes, request IDs, health/readiness, `/api/v1`                                     |
+| ZION-005 | Local Supabase                  | ✅     | `supabase/config.jsonc`; `pnpm db:start` on Docker Desktop (installed during Phase 1)   |
+| ZION-006 | Redis + background workers      | ✅     | BullMQ worker, dispatch registry, `docker-compose.yml`; live Redis used from Phase 1 on |
+| ZION-007 | Migration workflow              | ✅     | `supabase/migrations` + PGlite harness (`pnpm db:check`)                                |
+| ZION-008 | Shared UI library               | ✅     | `@zion/ui` tokens, Button, Card, StatusBadge, shadcn config                             |
+| ZION-009 | CI validation                   | ✅     | `.github/workflows/ci.yml`                                                              |
+| ZION-010 | Architecture docs + CLAUDE.md   | ✅     | `docs/*`, `CLAUDE.md`, `README.md`, `.env.example`                                      |
 
 **Acceptance:** all services start locally ✅ · migrations execute ✅ (PGlite; Supabase local
 pending Docker) · health endpoints respond ✅ · test infrastructure works ✅ · no committed
@@ -185,8 +185,38 @@ interrupted runs recover without duplicate external writes — covered by
 `apps/api/src/phase6.test.ts` and a live run on local Supabase with the real worker (25/25). The
 review gate before autonomous agents was waived by the product owner (D-050).
 
-## Phase 7 — Commercial launch (weeks 27–30)
+## Phase 7 — Commercial launch (weeks 27–30) · `feat/ZION-100-commercial-launch`
 
-ZION-100 … ZION-114: plans, billing provider, entitlements, usage dashboard, reporting, scheduled
-reports, marketing site, docs, onboarding guides, privacy/terms, data export/deletion, penetration
-testing, load/recovery testing, private beta, production launch — all ⬜
+| Issue    | Title                | Status |
+| -------- | -------------------- | ------ |
+| ZION-100 | Plans                | ✅     |
+| ZION-101 | Billing provider     | 🟡 (1) |
+| ZION-102 | Entitlements         | ✅     |
+| ZION-103 | Usage dashboard      | ✅     |
+| ZION-104 | Project reporting    | ✅     |
+| ZION-105 | Scheduled reporting  | ✅ (2) |
+| ZION-106 | Marketing website    | ✅     |
+| ZION-107 | Product docs         | ✅     |
+| ZION-108 | Onboarding guides    | ✅     |
+| ZION-109 | Privacy and terms    | 🟡 (3) |
+| ZION-110 | Export and deletion  | ✅     |
+| ZION-111 | Security and pentest | 🟡 (4) |
+| ZION-112 | Load and recovery    | 🟡 (5) |
+| ZION-113 | Private beta         | 🟡 (6) |
+| ZION-114 | Production launch    | ⬜ (7) |
+
+(1) The provider interface, the simulated provider and the Paystack adapter are built; payments
+were tested end to end with the simulated provider only. Paystack needs the owner's decision on
+merchant eligibility, currency and fees, and its webhook signature must be confirmed in test mode
+(D-060). (2) In-app delivery only; no email (D-058). (3) Drafts marked for legal review. (4)
+Internal assessment done (`docs/SECURITY.md`); the external penetration test is owed. (5) Load
+and recovery tests pass against the local stack (`scripts/load`, `scripts/recovery`); they must
+be repeated on staging. (6) Invite-only sign-up, flags, feedback and the operator CLI are built; the
+pilot itself has not run. (7) Blocked on the launch gates (D-066) and the owner's explicit
+approval; the runbook is `docs/LAUNCH_RUNBOOK.md`.
+
+Acceptance (blueprint): billing and entitlements are complete and enforced by the database; privacy
+controls (export, deletion, retention) work; security, load and recovery tests have run locally —
+covered by `apps/api/src/phase7.test.ts` and live runs on local Supabase with the real worker
+(commercial 50/54 then exports 8/8 after the fixes, load PASS at 449 requests a second, recovery
+drill 4/4). Pilot feedback and the production release approval are still owed.

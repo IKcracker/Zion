@@ -982,3 +982,205 @@ Bugs found and fixed while building and testing:
 The security and functional review that Prompt 5 asks for, now covering Phases 0–6 (checklist in
 [MVP_READINESS.md](MVP_READINESS.md)), including the adversarial evaluation with real models. Then
 Phase 7 — commercial launch — `feat/ZION-100-commercial-launch`.
+
+## Phase 7 — Commercial launch · ZION-100 to ZION-114 · 2026-12-16
+
+Branch `feat/ZION-100-commercial-launch`. Zion now has plans, a 14-day trial, checkout through a
+payment provider, and plan limits enforced by the database. It adds a usage dashboard, project
+reports (on demand and scheduled) and a public website with pricing, product docs and draft legal
+pages. People can export and delete their data, and operators get the tools to run a private beta.
+The launch itself (ZION-114) is not done. It needs the gates in D-066 and the owner's release
+approval. `docs/LAUNCH_RUNBOOK.md` describes what remains.
+
+### What was built
+
+- **`@zion/billing` (ZION-100–102):**
+  - plan and entitlement keys
+  - the `BillingProvider` interface (blueprint §66), with a signed simulated provider for local
+    work and tests, and a Paystack adapter (proposed, D-060)
+  - a pure subscription state machine; an event processor that stores every event once, matches
+    payments to our own checkouts and skips stale events
+  - checkout, cancellation and `billingTick`: trial reminders and ends, scheduled cancellations,
+    ended grace periods, abandoned checkouts, and a provider refresh near renewal
+- **`@zion/operations` (ZION-104, 105, 110, 113):**
+  - report facts by SQL for a project and period; AI summaries kept only when every figure in them
+    appears in the facts
+  - schedules (daily, weekly, monthly in a time zone, compare-and-set)
+  - data export (public schema only, gzip, 7 days), organisation purge, account deletion
+  - `maintenanceTick` (retention, expired and lost exports, purges)
+  - operator commands: beta invitations, flags, plan grants, feedback, pilot metrics
+- **`@zion/http`:** a per-person fixed-window rate limiter (D-067).
+- **Database:** migration `commercial_launch` (below).
+- **API** (`billing.ts`, `reports.ts`, `privacy.ts`; version 0.8.0):
+  - public plans and platform status
+  - plan, billing, checkout, cancel, refresh, signed webhooks
+  - reports and schedules
+  - data exports with download, organisation deletion and its cancellation, account deletion
+  - feedback, effective flags, onboarding checklist
+  - usage broken down by client, purpose, person, agent and day
+  - 402 `PLAN_LIMIT` mapping; 429 `RATE_LIMITED`
+  - the operator CLI: `pnpm --filter @zion/api ops`
+- **Worker:** `reports.tick` on `scheduled-reports`, `billing.tick` on `billing-events`,
+  `data.export` and `maintenance.tick` on `maintenance`. Lapsed subscriptions stop AI calls and
+  automations.
+- **Web:**
+  - **Plan and billing:** current plan with usage meters, plan cards with checkout, refresh and
+    cancel, billing events; the simulated checkout page
+  - **Plan banner** on every workspace page (trial ending, past due, inactive, deletion
+    scheduled)
+  - **Usage:** daily spend chart with a table view, and breakdowns by client, purpose, person and
+    agent
+  - **Reports:** generate, schedules, list, and a report page with the facts and the AI note
+  - **Data and privacy** (owners): organisation export and deletion; **Account**: your data
+    export and account deletion; downloads through a server route with the session
+  - **Feedback**; a **Get set up** checklist on the workspace home
+  - **Public site** (`app/(marketing)`): home, features, integrations, pricing (live plans),
+    status, product docs (10 pages), privacy policy and terms (drafts for legal review)
+  - invite-only message on sign-up; `/onboarding` redirects to the getting-started guide
+  - security headers; `X-Powered-By` removed
+- **Scripts (ZION-112):**
+  - `scripts/load/api-load.mjs`: seeds organisations, projects and accounts, then runs virtual
+    users over a weighted read/write mix and reports percentiles
+  - `scripts/recovery/drill.mjs`: backup and restore into a scratch database, then a worker
+    killed mid-export
+- **Docs:** `LAUNCH_RUNBOOK.md` (gates, environments, deploy and rollback, beta operations,
+  backups, incidents, monitoring); `SECURITY.md` with the ZION-111 assessment; decisions D-059 to
+  D-067.
+- **Tests:**
+  - `packages/billing/src/billing.test.ts`: state machine, signatures, Paystack mapping
+  - `packages/operations/src/operations.test.ts`: report figure check, schedules
+  - the rate limiter in `packages/http`
+  - `apps/api/src/phase7.test.ts`: 9 acceptance tests, including a sweep of every
+    organisation-scoped route from another tenant
+
+### Database changes
+
+Migration `20261218090000_commercial_launch.sql`:
+
+- **New tables:**
+  - billing: `subscription_plans`, `plan_entitlements`, `subscriptions`, `billing_checkouts`,
+    `billing_events`
+  - reports: `report_schedules`, `reports`
+  - privacy: `data_exports` (+ `private.data_export_files`)
+  - beta: `feature_flags`, `organisation_feature_flags`, `beta_invitations`, `feedback`
+- **Changed:**
+  - `organisations` gains deletion columns, and members may update only profile columns
+  - `ai_usage.purpose` gains `report`
+  - three new notification kinds
+- **Triggers:**
+  - a trial for every new organisation; the plan mirrored to `organisations.plan`
+  - limit and feature checks under an advisory lock
+  - invite-only sign-up
+  - `prevent_mutation` allows the database to null a deleted person's id
+
+Applied to local Supabase with `supabase migration up`. Details are in
+[DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+
+### Security considerations
+
+See "Added in Phase 7" in [SECURITY.md](SECURITY.md) and decisions D-059 to D-067. In short:
+
+- The database decides entitlements; payment events can only confirm a checkout we created.
+- Billing, exports and deletion are owner actions.
+- Exports never contain secrets.
+- Report summaries cannot invent figures.
+- Sign-up can be closed to invited people.
+- The API limits each person's request rate.
+
+Owed before launch:
+
+- an external penetration test
+- a Content-Security-Policy
+- edge rate limits for public routes
+- the Paystack signature check in test mode
+- legal review of the privacy policy and terms
+
+### Commands and actual results
+
+Test types:
+
+- **Mock tests** use PGlite, the simulated model and the simulated payment provider; worker jobs
+  run inline.
+- **Live checks** ran against the local stack: Supabase Auth and Postgres, the API, the worker
+  through Redis and the web app. They used the simulated model and simulated payments. No real
+  payment provider or AI provider was called.
+
+| Command                                          | Type | Result                                                                                                                                   |
+| ------------------------------------------------ | ---- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm vitest run`                                | mock | 19 files, 80 tests passed                                                                                                                |
+| `pnpm vitest run apps/api/src/phase7.test.ts`    | mock | 9/9 acceptance tests (criteria below)                                                                                                    |
+| `pnpm vitest run packages/billing`               | mock | 4/4                                                                                                                                      |
+| `pnpm vitest run packages/operations`            | mock | 2/2                                                                                                                                      |
+| `pnpm vitest run packages/http`                  | mock | 4/4 (including the rate limiter)                                                                                                         |
+| `pnpm db:check`                                  | mock | 3/3 (all eight migrations apply on PGlite)                                                                                               |
+| `CI=true turbo run lint typecheck`               | —    | 46/46 tasks passed                                                                                                                       |
+| `next build` (apps/web)                          | —    | Passed, 70 pages                                                                                                                         |
+| `prettier --check .`                             | —    | Passed                                                                                                                                   |
+| `pnpm audit --prod`                              | —    | No known vulnerabilities                                                                                                                 |
+| `supabase migration up` (local stack)            | live | Migration applied                                                                                                                        |
+| Commercial journey script                        | live | 50/54 first run; the 4 export checks failed (job id bug, below)                                                                          |
+| Export script after the fixes                    | live | 8/8: both exports built by the worker, downloaded through the web route, no secrets, signed out 401, 57 of 650 rapid requests got 429    |
+| Load test: 10 orgs, 100 projects, 20 users, 30 s | live | 5,438 requests, 181 a second, p50 6 ms, p95 17 ms, p99 24 ms, 0 errors: PASS                                                             |
+| Load test: 50 users, 20 ms think time            | live | 13,577 requests, 449 a second, p50 65 ms, p95 225 ms, p99 333 ms, 0 errors: PASS (report generation p95 392 ms)                          |
+| Recovery drill                                   | live | 4/4: restored row counts identical (dump 425 ms, 2.4 MB; restore 2.5 s); worker killed with 3 exports running, all 10 ready once in 61 s |
+
+Acceptance criteria (blueprint, Phase 7):
+
+| Criterion                   | Evidence                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Billing                     | Public plans; trial on sign-up; checkout → signed event → active plan; forged signature 401; duplicate delivery applied once; a payment for a checkout we never created changes nothing; only the plan recorded on the checkout is activated and stale events are dropped (unit); failed renewal keeps the plan during grace (mock; checkout and forged webhook also live) |
+| Entitlements                | The client and invitation limits answer 402 at their edge; a custom agent is refused on Starter while an unchanged template is allowed; paying again restores the plan; a lapsed subscription keeps data readable but stops new work, AI and automations (mock and live)                                                                                                   |
+| Reports and usage           | Facts match the database; an AI summary with an invented figure is discarded; a schedule fires once per slot and notifies its recipient (mock; the access re-check at delivery is in code but not tested); the live worker delivered a scheduled report and its notification; usage breakdowns live                                                                        |
+| Privacy controls            | Organisation and account exports contain no secrets; deletion scheduled and cancelled; the purge removes the organisation; account deletion refused for a sole owner (409), allowed otherwise (mock and live)                                                                                                                                                              |
+| Security tests              | Every organisation-scoped route answers 404 to another tenant (mock); headers, signed-out redirects and rate limit checked live; audit and secret scan clean                                                                                                                                                                                                               |
+| Load and recovery tests     | Above (local stack only; staging owed)                                                                                                                                                                                                                                                                                                                                     |
+| Pilot feedback              | Tooling built: invite-only sign-up, feedback, operator CLI with pilot metrics (mock; CLI live). No pilot has run                                                                                                                                                                                                                                                           |
+| Production release approval | Not given; nothing deployed                                                                                                                                                                                                                                                                                                                                                |
+
+Bugs found and fixed while building and testing:
+
+- **Account deletion** was blocked: the append-only guards rejected the database's own
+  `ON DELETE SET NULL` on authored rows. `prevent_mutation` now allows exactly that change.
+- **Integration deliveries** answered 200 with an empty list for an integration in another
+  organisation. The cross-tenant sweep found it; it now answers 404.
+- **Export requests** failed with 500: BullMQ refuses `:` in custom job ids (`data.export:<id>`). The
+  id is now `data.export-<id>`; enqueue errors are logged instead of failing the request, and the
+  maintenance tick builds exports left queued.
+- **Export crash recovery:** an export interrupted mid-build stayed `running` until the 2-hour
+  failure, and a late duplicate could mark a finished export failed. A redelivered job now reclaims
+  it, the file is upserted, and failures apply only while running (D-067).
+- **API rate limiting** was missing (found in the ZION-111 review); added (D-067).
+- **Status page:** a heading nested inside a card title produced invalid HTML; replaced.
+- **Live rollout:** the dev worker ran the new code for about 22 minutes before the migration was
+  applied, so its ticks failed until `supabase migration up` ran (the same ordering lesson as
+  Phase 6).
+
+### Known limitations
+
+- **Payments:** tested with the simulated provider only. Paystack needs the owner's decision on
+  merchant eligibility, currency and fees, and its webhook signature must be confirmed in test
+  mode (D-060).
+- **Legal pages** are drafts marked for legal review.
+- **Reports** are delivered in-app only; numbers written as words are not checked.
+- **Deletion:** cancelling a scheduled deletion does not resume the subscription's renewal; the
+  owner resubscribes from billing.
+- **Report schedules:** developers see the schedule form, but the API refuses projects they are
+  not assigned to.
+- **Rate limit** is per API instance; public routes rely on edge limits that are not set up yet.
+- **No Content-Security-Policy.**
+- **No platform-admin UI:** operators use the CLI with the database URL.
+- **Load and recovery** were measured on the local stack, not staging.
+- **Live data:** the local database now holds load-test organisations (`load-*`, `biz-*`, `exp-*`).
+- **CI:** the branch has not been through CI.
+
+### Next task
+
+The security and functional review owed since D-050, now covering Phases 0–7 (checklist in
+[MVP_READINESS.md](MVP_READINESS.md)). Then work through the launch gates in D-066 with the owner:
+
+1. external penetration test
+2. legal review
+3. payment provider decision and test mode
+4. staging with load and recovery tests
+5. private beta
+6. release approval
