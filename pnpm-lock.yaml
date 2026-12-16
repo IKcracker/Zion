@@ -523,6 +523,28 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/billing:
+    dependencies:
+      '@zion/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@zion/database':
+        specifier: workspace:*
+        version: link:../database
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@zion/config':
+        specifier: workspace:*
+        version: link:../config
+      eslint:
+        specifier: ^10.17.0
+        version: 10.17.0(jiti@2.7.0)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/config:
     dependencies:
       zod:
@@ -681,6 +703,40 @@ importers:
       pino:
         specifier: ^10.4.0
         version: 10.4.0
+    devDependencies:
+      '@zion/config':
+        specifier: workspace:*
+        version: link:../config
+      eslint:
+        specifier: ^10.17.0
+        version: 10.17.0(jiti@2.7.0)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/operations:
+    dependencies:
+      '@zion/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@zion/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@zion/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@zion/database':
+        specifier: workspace:*
+        version: link:../database
+      '@zion/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@zion/support':
+        specifier: workspace:*
+        version: link:../support
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@zion/config':
         specifier: workspace:*

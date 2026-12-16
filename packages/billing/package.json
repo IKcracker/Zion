@@ -1,0 +1,23 @@
+{
+  "name": "@zion/billing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@zion/agents": "workspace:*",
+    "@zion/database": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@zion/config": "workspace:*",
+    "eslint": "^10.17.0",
+    "typescript": "5.9.3"
+  }
+}

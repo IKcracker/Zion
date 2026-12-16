@@ -113,7 +113,7 @@ export async function recordUsage(
     userId: string;
     model: ModelDefinition;
     usage: UsageEntry[];
-    purpose: "investigation" | "classification" | "agent";
+    purpose: "investigation" | "classification" | "agent" | "report";
     investigationId?: string;
     agentRunId?: string;
   },

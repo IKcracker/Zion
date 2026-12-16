@@ -750,6 +750,9 @@ export const NOTIFICATION_KINDS = [
   "run.failed",
   "run.completed",
   "workflow.message",
+  "billing.notice",
+  "report.ready",
+  "export.ready",
 ] as const;
 
 const limitFields = {
