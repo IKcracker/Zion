@@ -321,6 +321,21 @@ request_id)` for request-key lookups.
   their requester or, for organisations, owners; flags readable, written only by the service role;
   feedback inserted by the author.
 
+### Phase 8 review (D-069, D-070)
+
+- **Privileges:** `anon` has none. `authenticated` has only the table and column grants that
+  migrations name (`20261219090000_harden_grants`). Default privileges no longer reach either
+  role, so each new migration grants explicitly. `migrations.test.ts` checks this.
+- **API-only access:** every public table has a restrictive policy `zion_api_only`. It passes
+  only when `private.via_api()` is true, which needs `zion.api_session = 'on'`, set by the
+  API's scoped transaction. New tables need the policy too, and the migration test checks it.
+- **Triggers:** `check_tool_scope` on `approval_requests` and `mcp_executions` (the tool must
+  match the environment, organisation and connection); `guard_tool_review` on `mcp_tools`;
+  `guard_retention_change` on `organisations` (owner only). `guard_member_change` now takes an
+  organisation-wide advisory lock. `apply_retention` keeps audit entries at least 365 days.
+- **Columns:** `project_memories.edited_by` (whoever last changed the content; set by the
+  guard trigger).
+
 ## Planned inventory
 
 Tables are created only when their phase starts (blueprint §50). In phase order:

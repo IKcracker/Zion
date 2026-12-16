@@ -5,16 +5,17 @@ deployed.** Production needs the owner's explicit approval after every gate belo
 
 ## 1. Go / no-go gates
 
-| #   | Gate                                                                        | Evidence                                                      | Status                |
-| --- | --------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------- |
-| 1   | Security and functional review owed since D-050 (autonomous agents)         | Signed review notes; findings fixed or accepted               | Open                  |
-| 2   | External penetration test of web, API, MCP gateway and webhooks             | Report; critical/high findings fixed and retested             | Open                  |
-| 3   | Legal review of the privacy policy and terms (`apps/web/lib/legal.ts`)      | Approved text; operating entity, contact and governing law    | Open                  |
-| 4   | Payment provider confirmed (D-060) and tested in its test mode              | Merchant approval; webhook signature verified; plan codes     | Open (owner decision) |
-| 5   | Load test on staging at the pilot target (§70)                              | `scripts/load/api-load.mjs` output; p95 ≤ 500 ms, < 1% errors | Local run only        |
-| 6   | Recovery drill on staging: restore from backup, kill and restart the worker | `scripts/recovery/drill.mjs` locally; staging restore notes   | Local run only        |
-| 7   | Private beta with pilot customers; feedback reviewed                        | `ops feedback:list`, `ops pilot:metrics`; decisions logged    | Not started           |
-| 8   | Owner's explicit release approval                                           | Written approval naming the release                           | Not given             |
+| #   | Gate                                                                        | Evidence                                                      | Status                                       |
+| --- | --------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------- |
+| 1   | Security and functional review owed since D-050 (autonomous agents)         | `docs/SECURITY.md` Phase 8 review; findings fixed or accepted | Done internally (D-068); owner sign-off open |
+| 2   | External penetration test of web, API, MCP gateway and webhooks             | Report; critical/high findings fixed and retested             | Open                                         |
+| 3   | Legal review of the privacy policy and terms (`apps/web/lib/legal.ts`)      | Approved text; operating entity, contact and governing law    | Open                                         |
+| 4   | Payment provider confirmed (D-060) and tested in its test mode              | Merchant approval; webhook signature verified; plan codes     | Open (owner decision)                        |
+| 5   | Load test on staging at the pilot target (§70)                              | `scripts/load/api-load.mjs` output; p95 ≤ 500 ms, < 1% errors | Local run only                               |
+| 6   | Recovery drill on staging: restore from backup, kill and restart the worker | `scripts/recovery/drill.mjs` locally; staging restore notes   | Local run only                               |
+| 7   | Private beta with pilot customers; feedback reviewed                        | `ops feedback:list`, `ops pilot:metrics`; decisions logged    | Not started                                  |
+| 8   | Owner's explicit release approval                                           | Written approval naming the release                           | Not given                                    |
+| 9   | AI evaluation with a real model and a reviewer's verdicts (§82)             | `pnpm --filter @zion/api eval` report; ≥ 90% acceptable       | Scripted run only                            |
 
 ## 2. Services and environments
 
@@ -26,6 +27,11 @@ deployed.** Production needs the owner's explicit approval after every gate belo
 | Worker        | `apps/worker`      | `pnpm --filter @zion/worker start`             | `GET :WORKER_HEALTH_PORT/health` |
 | Postgres/Auth | Supabase project   | managed; migrations from `supabase/migrations` | Supabase dashboard               |
 | Redis         | managed Redis 7+   | persistence on (AOF), `noeviction`             | provider metrics                 |
+
+**Supabase Data API (D-069).** Zion reads and writes table data only through its own API. In
+each hosted project, remove `public` from the Data API's exposed schemas (Project Settings →
+Data API) so PostgREST serves none of it. The `zion_api_only` policies already refuse table data
+to PostgREST requests, and removing the schema adds a second layer. Supabase Auth keeps working.
 
 Environments: **local** (Docker Supabase, simulated AI and payments), **staging** (managed
 Supabase project and Redis, real providers in test mode, invite-only sign-up), **production**

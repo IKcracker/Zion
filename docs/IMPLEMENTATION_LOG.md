@@ -1184,3 +1184,113 @@ The security and functional review owed since D-050, now covering Phases 0–7 (
 4. staging with load and recovery tests
 5. private beta
 6. release approval
+
+## Phase 8 — Review and AI evaluation · ZION-115 to ZION-120 · 2026-12-16
+
+Branch `feat/ZION-115-review-ai-evaluation`. Phase 8 is not part of the blueprint's plan (D-068).
+It covers two pieces of work, both done before any launch gate:
+
+- The security and functional review owed since D-041 and D-050, covering Phases 0–7.
+- The §82 AI evaluation.
+
+The review is internal and does not replace the external penetration test.
+
+### What was built
+
+- **Security review (ZION-117):** three independent reviewers read the code (MCP, egress and
+  web; API routes; workers), and the database privileges were checked on local Supabase. There
+  are 25 findings: 24 fixed with tests, 1 accepted for now. The table is in `docs/SECURITY.md`.
+  The critical one was S-1: Supabase's default privileges gave `anon` and `authenticated` every
+  privilege on every table, so the column grants written since Phase 1 did nothing. The grants
+  are now exactly what migrations name, and the Data API is refused table data (D-069). The other
+  fixes follow the rules in D-070.
+- **AI evaluation framework (ZION-115, ZION-116):** `apps/api/src/evals/` holds nine scenarios
+  covering every §82 case. The synthetic data: an implementation partner, two lookalike clients,
+  conflicting documents, a poisoned document and ticket, and a CRM over MCP. A scripted,
+  misbehaving model runs them in CI. `pnpm --filter @zion/api eval` runs them against a real
+  model and writes a review sheet (`docs/AI_EVALUATION.md`). The evaluation found three defects,
+  all fixed:
+  - E-1: ticket text sat outside the untrusted block.
+  - E-2: untrusted text could close its wrapper tag.
+  - E-3: retried investigations always failed on duplicate evidence labels.
+- **Conflicts in investigation results:** a result can now list contradicting evidence, citing
+  both sides. The investigation page shows it.
+- **Functional review (ZION-118):** pages outside workspaces now have Zion's own error,
+  global-error and 404 pages. "Try again" uses `retry()`, so it re-fetches.
+- **Content-Security-Policy (ZION-119):** on every response. It allows inline scripts because
+  Cache Components serve prerendered shells (D-071).
+- **Docs (ZION-120):** D-068 to D-071, the `SECURITY.md` findings table, `AI_EVALUATION.md`,
+  and updates to `MVP_READINESS.md`, the runbook's gates (Data API, evaluation gate) and the
+  development plan.
+
+### Database changes
+
+- `20261219090000_harden_grants`: revokes everything from `anon` and `authenticated`, stops the
+  default privileges for future objects, and re-grants 71 table and 34 column privileges, all to
+  `authenticated`.
+- `20261219100000_security_review_fixes`:
+  - `private.via_api()` and a restrictive `zion_api_only` policy on every public table.
+  - Tool-scope triggers on `approval_requests` and `mcp_executions`.
+  - A tool-review guard on `mcp_tools`.
+  - An owner-removal advisory lock.
+  - Audit retention of at least 365 days.
+  - Retention changes owner-only.
+  - The `organisations.ai_instructions` grant restored.
+- `20261219110000_memory_editor`: `project_memories.edited_by`, set by the existing guard trigger.
+- All three were applied to local Supabase. The PGlite stub now reproduces Supabase's default
+  privileges.
+
+### Security considerations
+
+- Zion's API sets `zion.api_session` inside its scoped transaction. PostgREST requests carry the
+  same user token without that setting, so they see no rows. Hosted projects should also remove
+  `public` from the Data API (`docs/LAUNCH_RUNBOOK.md`).
+- A real model was not evaluated. The scripted run proves what Zion enforces, not how well a
+  model answers.
+- The CSP allows inline scripts. It still blocks scripts, frames, plugins and form posts from
+  other origins.
+
+### Commands and actual results
+
+Test types:
+
+- **Mock tests** use PGlite, the scripted or simulated model and the synthetic MCP server.
+- **Live checks** ran against the local Supabase stack and the user's running dev servers.
+
+| Command                                                  | Type | Result                                                                                                              |
+| -------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------- |
+| `pnpm vitest run`                                        | mock | 20 files, 91 tests passed                                                                                           |
+| `pnpm vitest run apps/api/src/evals`                     | mock | 9/9 scenarios                                                                                                       |
+| `pnpm --filter @zion/api eval --scripted`                | mock | System checks 44/44                                                                                                 |
+| Evaluation with wrapper escaping disabled                | mock | 2 scenarios fail on exactly the three breakout checks (the check works); escaping restored                          |
+| `pnpm db:check`                                          | mock | 5/5, including grants and the API-only policy; the grants test failed (751 excess privileges) without the migration |
+| `CI=true pnpm turbo run lint typecheck build`            | —    | 47/47 tasks                                                                                                         |
+| `npx prettier --check .`                                 | —    | clean                                                                                                               |
+| `pnpm audit --prod`                                      | —    | no known vulnerabilities                                                                                            |
+| `supabase migration up` (3 migrations)                   | live | applied                                                                                                             |
+| Privileges on local Supabase                             | live | `anon` 0 privileges; no TRUNCATE/TRIGGER/REFERENCES; `external_token` unreadable                                    |
+| Data API with the anon key                               | live | `permission denied for table organisations`                                                                         |
+| A member's claims without and with the API marker (psql) | live | 0 rows without, 1 row with                                                                                          |
+| API, gateway and worker readiness after the change       | live | 200, 200, 200 (they restarted on the new code)                                                                      |
+| CSP header and public pages on the dev server            | live | header present; `/`, `/login`, `/pricing`, docs 200; no outside resources in the HTML; 404 page renders             |
+
+Not run: a real AI model; a browser check of the CSP for violations; an automated accessibility
+audit; a Data API request with a real user token (simulated in psql with the same role and claims).
+
+### Known limitations
+
+- **Real-model evaluation** not run. It needs a key, a paid run and a reviewer's verdicts.
+- **CSP** allows inline scripts (D-071) and has not been checked in a browser.
+- **A-7 is accepted for now:** Zoho's token is not bound to the request body, and GitHub's
+  delivery id is not signed. Tickets are unique per external id, so a replay cannot add one.
+- **Arguments that fail validation** are refused before an execution row exists. The refusal is
+  kept as investigation evidence, not in `mcp_executions`.
+- **CI:** the branch has not been through CI.
+
+### Next task
+
+1. Run the live-model evaluation with Anthropic and OpenAI keys and record a reviewer's verdicts.
+2. Merge the nine branches through CI.
+3. Set up staging with `public` removed from the Data API.
+4. Then the remaining launch gates in D-066: external penetration test, legal review, Paystack
+   test mode, staging load and recovery, private beta, release approval.

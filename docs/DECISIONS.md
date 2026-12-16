@@ -705,3 +705,65 @@ that approval.
   only while the export is still running, so a late duplicate cannot fail a finished export. The
   hourly maintenance tick builds exports still queued after 10 minutes (the request succeeded
   but the queue was unavailable).
+
+## D-068 — Phase 8: review and AI evaluation · Accepted · 2026-12-16
+
+The blueprint's eight phases (0–7) are built. Before any launch gate, Phase 8 does the review
+owed since D-041 and D-050 and the §82 AI evaluation: ZION-115 evaluation framework, ZION-116
+adversarial injection evaluation, ZION-117 security review and fixes, ZION-118 functional
+review, ZION-119 Content-Security-Policy, ZION-120 review report and launch-gate update. The
+review is internal (code reading by three independent reviewers plus checks against the local
+stack); it does not replace the external penetration test in D-066.
+
+## D-069 — The API roles get only what migrations grant; table data only through the API · Accepted · 2026-12-16
+
+- **Grants:** Supabase's default privileges gave `anon` and `authenticated` every privilege on
+  every new public table, sequence and function, so the column-level grants written since
+  Phase 1 had no effect (a signed-in user could read `subscriptions.external_token` or rewrite
+  `investigations.result`). `20261219090000_harden_grants` revokes everything from both roles,
+  stops the defaults for future objects and re-grants exactly what the migrations declare. `anon`
+  has nothing. Each later migration grants explicitly.
+- **API-only data access:** the Supabase Data API (PostgREST) accepts the same user token as
+  Zion's API but skips its checks (role rules, approvals, validation). Every public table now has
+  a restrictive policy `zion_api_only` that passes only inside the API's scoped transaction,
+  which sets `zion.api_session`. Clients cannot set that setting through PostgREST. Zion's web
+  app uses Supabase only for sign-in. In hosted projects, also remove `public` from the Data
+  API's exposed schemas (`docs/LAUNCH_RUNBOOK.md`).
+- **Tests:** the PGlite stub reproduces Supabase's default privileges, so the migration tests
+  fail if a migration leaves a table open.
+
+## D-070 — Phase 0–7 security review fixes · Accepted · 2026-12-16
+
+The findings and their fixes are listed in `docs/SECURITY.md` (Phase 8 review). The rules that
+came out of them:
+
+- An approval is decided against the tool's own environment and organisation; database
+  triggers refuse approvals and executions whose tool does not match.
+- An agent or workflow replays a tool result only from its own earlier execution: same
+  requester, channel, tool and key.
+- Only owners and admins approve a tool or change a reviewed tool's risk, operation type or
+  approval policy. Moving a connection that has a stored credential to another host needs
+  `credentials.manage`.
+- The worker re-validates a stored workflow definition, refuses tools or agents from other
+  projects and holds a renewed, fenced lease.
+- Tool output is redacted before it reaches a model or a stored step. Approval arguments are
+  shown in full only to people who can decide the request and to the requester.
+- Untrusted text cannot close its wrapper: every Zion wrapper tag inside it is escaped. A ticket's
+  title and text sit inside the evidence block.
+- One tenant's failure does not stop the automation tick. An account export contains only the
+  person's current organisations. A payment customer id matches only one organisation.
+- Removing an owner takes an organisation-wide lock. Audit history is kept at least 365 days.
+  Only an owner changes data retention. Whoever last edited a memory cannot verify it. Ticket
+  assignees must be workspace members. Links from outside systems must be http(s).
+- A retried investigation replaces its own earlier evidence (retries had always failed).
+
+## D-071 — Content-Security-Policy without nonces · Accepted · 2026-12-16
+
+The web app sends a CSP on every response (`apps/web/next.config.ts`). It covers sources of
+scripts, styles, images, fonts and connections, plus frames, plugins, base URI and form targets.
+All of these are limited to Zion's own origin, and form posts may also go to the payment
+provider's hosted checkout. Inline scripts are allowed (`'unsafe-inline'`). Cache Components
+serve prerendered shells, and Next.js applies nonces only during per-request rendering, so a
+nonce policy would mean turning static shells off. Next's hash-based alternative (SRI) is
+experimental. Both trade-offs should be revisited after launch. Development adds `'unsafe-eval'`
+for React's debugging.

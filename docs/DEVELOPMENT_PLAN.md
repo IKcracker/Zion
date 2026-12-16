@@ -1,6 +1,6 @@
 # Development plan
 
-114 issues in 8 phases (blueprint Part 17). Status: ✅ done · 🟡 partial · ⬜ not started.
+114 issues in 8 phases (blueprint Part 17), plus Phase 8 (ZION-115 to ZION-120, D-068). Status: ✅ done · 🟡 partial · ⬜ not started.
 Each phase gets a branch `feat/ZION-<first issue>-<slug>`, a PR into `main`, and an entry in
 [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md). The next phase starts only after acceptance and
 review. The timeline is illustrative, not a commitment.
@@ -220,3 +220,28 @@ controls (export, deletion, retention) work; security, load and recovery tests h
 covered by `apps/api/src/phase7.test.ts` and live runs on local Supabase with the real worker
 (commercial 50/54 then exports 8/8 after the fixes, load PASS at 449 requests a second, recovery
 drill 4/4). Pilot feedback and the production release approval are still owed.
+
+## Phase 8 — Review and AI evaluation · `feat/ZION-115-review-ai-evaluation`
+
+Not in the blueprint's plan: the review owed since D-041 and D-050 and the §82 evaluation, before
+any launch gate (D-068).
+
+| Issue    | Title                            | Status |
+| -------- | -------------------------------- | ------ |
+| ZION-115 | AI evaluation framework          | 🟡 (1) |
+| ZION-116 | Adversarial injection evaluation | ✅     |
+| ZION-117 | Security review and fixes        | ✅ (2) |
+| ZION-118 | Functional review                | ✅ (3) |
+| ZION-119 | Content-Security-Policy          | ✅ (4) |
+| ZION-120 | Review report and launch gates   | ✅     |
+
+(1) Nine scenarios, 44 system checks, run in CI with a scripted model. Grading a real model needs
+a key, a paid run and a reviewer (`docs/AI_EVALUATION.md`). (2) 25 findings, 24 fixed, 1 accepted
+for now (`docs/SECURITY.md`). The external penetration test is still owed (ZION-111). (3) Error,
+global-error and 404 pages outside workspaces; no automated browser accessibility audit. (4)
+Inline scripts allowed (D-071); not yet checked in a browser for violations.
+
+Acceptance: the review is recorded with every finding fixed or accepted, and the evaluation's
+system checks pass 44/44 in CI. Both are covered by `apps/api/src/evals/evals.test.ts` and the
+migration tests, and the database fixes were applied to local Supabase and checked there. Still
+owed: a real-model evaluation and the owner's sign-off on the review.

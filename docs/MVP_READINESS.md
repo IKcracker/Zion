@@ -147,6 +147,26 @@ Phase 7 was also built before the review. Add to the checklist:
 - Beta: invite-only sign-up trigger, the operator CLI's use of the service role.
 - The rate limit and security headers (D-067); the missing Content-Security-Policy.
 
+## Phase 8 review results (2026-12-16)
+
+The security and functional review owed since D-041 and D-050 is done, internally (D-068). It does
+not replace the external penetration test.
+
+- **Security:** 25 findings: 1 critical, 6 high, 6 medium, 11 low and 1 bug. 24 are fixed with
+  tests; 1 is accepted for now (A-7). The table is in `docs/SECURITY.md`. The critical one: Supabase's
+  default privileges had made every column grant meaningless (D-069).
+- **AI evaluation (§82):** nine scenarios with 44 system checks run in CI with a scripted,
+  misbehaving model: 44/44 pass. Turning the wrapper escaping off makes the injection scenarios
+  fail, so the checks do catch a breakout. The evaluation found three of the fixes above
+  (E-1 to E-3). A real model has not been graded yet: `pnpm --filter @zion/api eval` needs a key
+  and a reviewer (`docs/AI_EVALUATION.md`).
+- **Functional:** every workspace page already had loading, empty, error, not-found and
+  permission states. Pages outside workspaces now have their own error, global-error and 404
+  pages, and "Try again" re-fetches. A source scan found no icon-only button without a label and
+  no image without alt text. No automated browser accessibility audit (axe) was run.
+- **Content-Security-Policy:** in place, inline scripts allowed (D-071). It was not checked in a
+  browser for violations; the rendered public pages load nothing from other origins.
+
 ## Gaps before production
 
 **Not yet tested live:**
@@ -176,7 +196,7 @@ Phase 7 was also built before the review. Add to the checklist:
 
 - **Commercial (Phase 7):** payments tested with the simulated provider only (Paystack needs the
   owner's decision and a test-mode check); privacy policy and terms are drafts for legal review;
-  in-app report delivery only; no platform-admin UI (operator CLI); no Content-Security-Policy;
+  in-app report delivery only; no platform-admin UI (operator CLI); the CSP allows inline scripts (D-071);
   public routes need edge rate limits; a subscription stays set to cancel after a deletion is
   cancelled (resubscribe from billing).
 
@@ -196,19 +216,15 @@ Each phase is a branch built on the previous one. Merge in order, each after rev
 6. `feat/ZION-069-support-debugging`
 7. `feat/ZION-085-agents-workflows`
 8. `feat/ZION-100-commercial-launch`
+9. `feat/ZION-115-review-ai-evaluation`
 
 ## Recommended next steps
 
-1. Run the review above; fix what it finds.
-2. Add real Anthropic and OpenAI keys locally and repeat the MVP journey with them.
-3. Write the adversarial prompt-injection evaluation (documents and tool results that try to
-   change tools, scope or approvals).
-4. Merge the branches through CI; set up staging on a hosted Supabase project.
-5. Phase 5 was started before the review (D-041). Include its surface in the review, and run
-   GitHub and Zoho Desk against sandboxes before any real client ticket.
-6. Phase 6 was also started before the review (D-050); include agents and workflows (above) and
-   run the adversarial evaluation against them before enabling schedules or events on real
-   projects.
-7. Phase 7 is built (above). Production launch follows the gates in D-066 and
-   `docs/LAUNCH_RUNBOOK.md`: review, external penetration test, legal review, payment provider in
-   test mode, load and recovery on staging, a private beta, and the owner's release approval.
+1. Run the live-model evaluation with real Anthropic and OpenAI keys and have a person mark each
+   scenario acceptable or not (target 90%); repeat the MVP journey with those keys.
+2. Merge the nine branches in order through CI; set up staging on a hosted Supabase project with
+   `public` removed from the Data API's exposed schemas.
+3. Commission the external penetration test with `docs/SECURITY.md` (Phase 8 review) as input.
+4. Confirm Paystack (D-060) and test its webhook in test mode; arrange legal review.
+5. Load and recovery tests on staging, then a private beta. Production launch only with the
+   owner's explicit approval (D-066, `docs/LAUNCH_RUNBOOK.md`).

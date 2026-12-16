@@ -308,6 +308,22 @@ caller may see.
 **Operator CLI** (not HTTP): `pnpm --filter @zion/api ops beta:invite | flag:set | plan:grant |
 feedback:list | pilot:metrics` with `DATABASE_URL` (see `docs/LAUNCH_RUNBOOK.md`).
 
+### Phase 8 review changes (D-070)
+
+- `PATCH /mcp-tools/:id/policy`: 403 unless owner or admin when approving a tool or changing a
+  reviewed tool's risk, operation type, approval or policy mode.
+- `PATCH /mcp-connections/:id`: 403 when moving a connection with a stored credential to another
+  host without `credentials.manage`.
+- `POST /approvals/:id/approve|reject`: 409 when the request no longer matches its tool's
+  environment. `GET /approvals` returns redacted `arguments` to members who cannot decide the
+  request and did not raise it.
+- `PATCH /organisations/:id`: 403 when someone other than an owner changes `retentionDays`.
+- `PATCH /tickets/:id`: 400 when `assignedTo` is not an active member.
+- `POST /memories/:id/verify`: 403 for whoever last edited the memory (owners and admins excepted).
+- Investigation results gain `conflicts`: a list of `{description, evidenceIds}`, at least two
+  ids each.
+- `PUT /ai/settings` works again (Phase 7 regression).
+
 ## Planned endpoints
 
 From the blueprint, §54–57:

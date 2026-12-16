@@ -206,6 +206,15 @@ exports ──> POST /data-exports → row (queued) → maintenance queue (job i
   public tables by information_schema minus secrets → gzip → private file, 7 days → notify
 ```
 
+## Untrusted text and the evaluation harness (Phase 8)
+
+Text that people outside the team can influence reaches a model only inside a block marked
+`trust="untrusted"`. That covers ticket text and titles, documents, tool results, attachments and
+event input. `untrustedBlock()` in `@zion/knowledge` escapes every Zion wrapper tag inside it,
+so the text cannot close its block. `apps/api/src/evals` runs the §82 scenarios through the
+real API and worker functions with a scripted or real model (`docs/AI_EVALUATION.md`).
+Database access: table data only through the API's scoped transaction (D-069).
+
 ## Environments
 
 Local → PR preview → staging → production, each with separate databases and credentials. No real

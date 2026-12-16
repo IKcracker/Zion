@@ -188,6 +188,11 @@ backend service; `GET /health` on the web app. The home page shows live service 
 pnpm check        # format:check → lint → typecheck → test → build
 pnpm test         # Vitest (unit + migration tests; migrations run on in-process PGlite)
 pnpm db:check     # apply every migration to a fresh PGlite database
+pnpm --filter @zion/api eval --scripted   # AI evaluation report (also part of pnpm test)
 ```
+
+To grade a real model, set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` and run
+`pnpm --filter @zion/api eval --provider anthropic --model claude-opus-5-5`. This costs money.
+See [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
 
 CI (`.github/workflows/ci.yml`) runs the same checks on every pull request.

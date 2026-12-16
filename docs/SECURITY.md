@@ -144,7 +144,7 @@ what that review should confirm.
 | Reports            | Facts computed by SQL under the requester's access; an AI summary is kept only if every number in it is in the facts; scheduled recipients re-checked for project access at delivery (D-062)                                                                                 |
 | Private beta       | Invite-only sign-up enforced by a trigger on `auth.users`; flags and plan grants only through the operator CLI with the database URL, audited (D-065)                                                                                                                        |
 | Abuse              | 600 requests a minute per person on the API (429 with `Retry-After`); public routes limited at the edge (D-067)                                                                                                                                                              |
-| Browser            | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS; `X-Powered-By` removed                                                                                                                                                     |
+| Browser            | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS; `X-Powered-By` removed; CSP since Phase 8 (D-071)                                                                                                                          |
 
 **ZION-111 assessment (internal, 2026-12-16).** Done:
 
@@ -163,6 +163,52 @@ Open before launch (D-066):
 - Edge rate limits for public routes.
 - Confirming the Paystack webhook signature with a test-mode account.
 - The adversarial prompt-injection evaluation owed since Phase 3.
+
+### Phase 8 review (internal, 2026-12-16)
+
+Three independent reviewers read the code for Phases 0–7 (MCP, egress and web; API routes;
+workers), and the database privileges were checked on the local Supabase stack. The §82 AI
+evaluation (`docs/AI_EVALUATION.md`) then found three more issues. Every finding below is fixed
+and covered by a test, unless the table says otherwise (D-069, D-070).
+
+| ID  | Severity | Finding                                                                                                                                                             | Fix                                                                                                                                               |
+| --- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-1 | Critical | Supabase default privileges gave `anon`/`authenticated` every privilege on every table, so column grants had no effect                                              | Revoke all, stop the defaults, re-grant exactly what migrations name; migration test                                                              |
+| S-2 | High     | Through the Data API a user could insert an approval whose tool belongs to another environment, then approve it there                                               | Approval decided against the tool's environment; tool-scope triggers; Data API refused (`zion_api_only`)                                          |
+| A-1 | High     | A tool configurer could relabel an approved write tool as a low-risk read                                                                                           | Approving or reclassifying a reviewed tool is owners/admins only (API and trigger)                                                                |
+| W-1 | High     | A forged execution row under a predictable request key was replayed into an agent or workflow                                                                       | Replay matches requester, channel, tool and key                                                                                                   |
+| W-2 | High     | One organisation's plan-limit error stopped the automation tick for every tenant                                                                                    | Each step isolated; errors collected and reported after the rest run                                                                              |
+| W-3 | High     | An account export included rows from organisations the person had left                                                                                              | Export limited to current memberships                                                                                                             |
+| E-1 | High     | Investigations sent the raw ticket text and title outside the untrusted evidence block                                                                              | Title and text inside the block (found by the AI evaluation)                                                                                      |
+| E-2 | Medium   | Untrusted text could close its wrapper: tool results, agent knowledge, attachments and tickets escaped nothing; evidence, input and chat sources only their own tag | All Zion wrapper tags escaped in one shared function                                                                                              |
+| A-2 | Medium   | Changing a connection's URL sent its stored credential to the new host                                                                                              | Moving a credentialed connection to another host needs `credentials.manage`                                                                       |
+| A-3 | Medium   | Admin-only rules could be bypassed through the Data API                                                                                                             | Data API refused for table data (D-069)                                                                                                           |
+| W-4 | Medium   | A Paystack customer id shared by two organisations could activate the wrong one                                                                                     | Matched only when exactly one organisation uses it                                                                                                |
+| W-5 | Medium   | The worker trusted stored workflow definitions                                                                                                                      | Re-validated at each claim; tools/agents from other projects fail the run                                                                         |
+| W-6 | Medium   | Tool output reached models and stored steps unredacted                                                                                                              | Redacted in agents, workflows and investigations                                                                                                  |
+| A-4 | Low      | A manager could edit a verified memory and verify their own edit                                                                                                    | `edited_by` recorded; the editor cannot verify                                                                                                    |
+| A-5 | Low      | An admin could shorten retention to purge audit history                                                                                                             | Retention changes owner-only; audit kept at least 365 days                                                                                        |
+| A-6 | Low      | Two concurrent removals could leave an organisation without an owner                                                                                                | Organisation-wide advisory lock                                                                                                                   |
+| A-8 | Low      | A ticket could be assigned to anyone                                                                                                                                | Assignee must be an active member                                                                                                                 |
+| W-7 | Low      | A long workflow run's lease was never renewed, so a second worker could take it                                                                                     | Lease renewed each pass and node, fenced by the attempt number                                                                                    |
+| E-3 | Low      | A retried investigation failed on duplicate evidence labels (outage retries and crash recovery never worked)                                                        | A retry replaces its own earlier evidence and keeps people's notes                                                                                |
+| L-1 | Low      | Egress allowed IPv4-compatible IPv6 (`::/96`)                                                                                                                       | Blocked                                                                                                                                           |
+| L-2 | Low      | The vault did not pin the GCM tag length                                                                                                                            | `authTagLength: 16`                                                                                                                               |
+| L-3 | Low      | `javascript:` links from webhooks reached hrefs                                                                                                                     | Only http(s) kept at ingest and rendered                                                                                                          |
+| L-4 | Low      | Approval arguments were shown in full to every member                                                                                                               | Full only for people who can decide and the requester; others see them redacted                                                                   |
+| A-7 | Low      | Zoho Desk's token is not bound to the request body; GitHub's delivery id is not signed                                                                              | **Accepted for now:** tickets are unique per integration and external id, so a replayed delivery cannot add a second ticket; revisit after launch |
+| B-1 | Bug      | `PUT /ai/settings` always returned 403 (missing column grant from Phase 7)                                                                                          | Grant restored                                                                                                                                    |
+
+The Content-Security-Policy is in place (D-071, inline scripts allowed).
+
+Still open before launch (D-066):
+
+- External penetration test.
+- Remove `public` from the Data API's exposed schemas in the hosted project.
+- Edge rate limits for public routes.
+- Paystack webhook signature tested with a test-mode account.
+- A live-model evaluation with a reviewer's verdicts (`pnpm --filter @zion/api eval`).
+- Legal review, staging load and recovery tests, pilot feedback and release approval.
 
 ## Required architecture (all phases)
 
