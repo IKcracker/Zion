@@ -23,8 +23,13 @@ export interface ScopedDatabase {
   close(): Promise<void>;
 }
 
+/**
+ * `zion.api_session` marks transactions opened by Zion's own servers. Tenant tables refuse the
+ * `authenticated` role without it (D-069), so Supabase's Data API cannot bypass the API's checks:
+ * its clients cannot set custom settings.
+ */
 const SCOPE_SQL =
-  "select set_config('request.jwt.claims', $1, true), set_config('zion.request_id', $2, true)";
+  "select set_config('request.jwt.claims', $1, true), set_config('zion.request_id', $2, true), set_config('zion.api_session', 'on', true)";
 
 export function scopeParams(caller: CallerContext): [string, string] {
   return [

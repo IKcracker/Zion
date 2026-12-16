@@ -33,6 +33,11 @@ const SUPABASE_STUB = /* sql */ `
   grant usage on schema auth to anon, authenticated, service_role;
   grant usage on schema extensions to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
+  -- Supabase's default privileges: every new object in public is granted to the API roles. Kept here
+  -- so tests see what a real project sees; the harden_grants migration removes them (D-069).
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 `;
 
 export interface TestDatabase extends ScopedDatabase {
