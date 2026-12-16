@@ -27,10 +27,7 @@ export function WorkflowApprovalCard({
             {approval.runId && (
               <>
                 {" · "}
-                <Link
-                  className="text-primary hover:underline"
-                  href={`/w/${orgSlug}/workflow-runs/${approval.runId}`}
-                >
+                <Link className="link" href={`/w/${orgSlug}/workflow-runs/${approval.runId}`}>
                   Run
                 </Link>
               </>

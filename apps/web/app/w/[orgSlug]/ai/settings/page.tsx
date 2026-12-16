@@ -144,7 +144,7 @@ async function Settings({ params }: Pick<Props, "params">) {
             Added to every conversation in this organisation, after Zion&apos;s own safety rules and
             before project instructions. Use it for tone, conventions and things the assistant
             should always know. Projects add their own instructions and business rules on the{" "}
-            <Link className="text-primary hover:underline" href={`/w/${org.slug}/projects`}>
+            <Link className="link" href={`/w/${org.slug}/projects`}>
               project page
             </Link>
             .

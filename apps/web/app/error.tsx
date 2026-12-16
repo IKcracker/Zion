@@ -15,7 +15,7 @@ export default function AppError({
   retry: () => void;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 items-center px-6 py-16">
+    <main id="main" className="mx-auto flex w-full max-w-xl flex-1 items-center px-6 py-16">
       <EmptyState
         title="This page could not be loaded"
         description={

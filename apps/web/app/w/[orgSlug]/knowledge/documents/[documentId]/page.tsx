@@ -66,10 +66,7 @@ async function DocumentDetail({ params }: Pick<Props, "params">) {
         title={doc.title}
         description={
           <>
-            <Link
-              className="text-primary hover:underline"
-              href={`/w/${orgSlug}/knowledge/${collection.id}`}
-            >
+            <Link className="link" href={`/w/${orgSlug}/knowledge/${collection.id}`}>
               {collection.name}
             </Link>{" "}
             · {label(doc.category)} · {doc.sourceKind === "article" ? "Article" : "Uploaded file"}

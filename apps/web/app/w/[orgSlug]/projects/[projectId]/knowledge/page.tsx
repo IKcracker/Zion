@@ -79,7 +79,7 @@ async function ProjectKnowledge({ params, searchParams }: Props) {
         title="Project knowledge"
         description={
           <>
-            <Link className="text-primary hover:underline" href={`${base}/projects/${projectId}`}>
+            <Link className="link" href={`${base}/projects/${projectId}`}>
               {project.code} · {project.name}
             </Link>{" "}
             · Documents, verified facts and decisions the assistant uses for this project.
@@ -116,10 +116,7 @@ async function ProjectKnowledge({ params, searchParams }: Props) {
                   <li key={r.chunkId} className="rounded-md border border-border p-3">
                     <p className="mb-1 text-xs text-muted-foreground">
                       [{r.n}]{" "}
-                      <Link
-                        className="text-primary hover:underline"
-                        href={`${base}/knowledge/documents/${r.documentId}`}
-                      >
+                      <Link className="link" href={`${base}/knowledge/documents/${r.documentId}`}>
                         {r.documentTitle}
                       </Link>{" "}
                       v{r.versionNumber}
@@ -148,7 +145,7 @@ async function ProjectKnowledge({ params, searchParams }: Props) {
           {knowledge.collections.length === 0 ? (
             <p className="px-5 py-3 text-sm text-muted-foreground">
               None yet.{" "}
-              <Link className="text-primary hover:underline" href={`${base}/knowledge`}>
+              <Link className="link" href={`${base}/knowledge`}>
                 Create a collection
               </Link>
               .
@@ -224,10 +221,7 @@ async function ProjectKnowledge({ params, searchParams }: Props) {
                       <>
                         {" "}
                         from{" "}
-                        <Link
-                          className="text-primary hover:underline"
-                          href={`${base}/ai/${m.sourceConversationId}`}
-                        >
+                        <Link className="link" href={`${base}/ai/${m.sourceConversationId}`}>
                           a conversation
                         </Link>
                       </>

@@ -1,65 +1,110 @@
 import { Skeleton } from "@zion/ui/components/states";
-import Link from "next/link";
 import { Suspense } from "react";
 import { PlanNotice } from "@/components/billing";
+import { CommandMenu, CommandMenuTrigger } from "@/components/command-menu";
+import { HeaderIndicators } from "@/components/header-indicators";
 import { MobileMenu } from "@/components/mobile-menu";
 import { OrgSwitcher } from "@/components/org-switcher";
+import {
+  Sidebar,
+  SidebarFooter,
+  SidebarProvider,
+  SidebarSearch,
+  SidebarToggle,
+} from "@/components/sidebar";
 import { UserMenu } from "@/components/user-menu";
-import { WorkspaceNav } from "@/components/workspace-nav";
+import { WorkspaceBreadcrumbs, WorkspaceNav } from "@/components/workspace-nav";
 import { apiGet } from "@/lib/api";
 import { getAttention, getMe, getWorkspace } from "@/lib/data";
 import type { OrganisationPlan } from "@/lib/types";
 
 /**
- * Workspace shell. The frame is static; everything that needs the session streams in behind
- * Suspense boundaries, and each page authorises its own data through the API.
+ * Workspace shell (docs/UI_UX_SPECIFICATION.md §2): a collapsible sidebar with the organisation
+ * switcher, search and grouped navigation; a slim header with the breadcrumb, approvals,
+ * notifications and the account menu. The frame is static; everything that needs the session
+ * streams in behind Suspense boundaries, and each page authorises its own data through the API.
  */
 export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[orgSlug]">) {
-  return (
-    <div className="flex min-h-full flex-1">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-surface p-4 md:flex">
-        <Link href="/workspaces" className="px-1 text-lg font-semibold tracking-tight">
-          Zion
-        </Link>
-        <Suspense fallback={<Skeleton className="h-9" />}>
-          <Switcher params={params} />
-        </Suspense>
-        <Suspense fallback={<Skeleton className="h-60" />}>
+  const navigation = (
+    <>
+      <Suspense fallback={<Skeleton className="h-9" />}>
+        <Switcher params={params} />
+      </Suspense>
+      <SidebarSearch />
+      <div className="pt-2">
+        <Suspense fallback={<NavSkeleton />}>
           <Nav params={params} />
         </Suspense>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3 md:px-8">
-          <div className="flex items-center gap-3 md:hidden">
-            <MobileMenu>
-              <Suspense fallback={<Skeleton className="h-9" />}>
-                <Switcher params={params} />
-              </Suspense>
-              <Suspense fallback={<Skeleton className="h-60" />}>
-                <Nav params={params} />
-              </Suspense>
-            </MobileMenu>
-            <Link href="/workspaces" className="font-semibold">
-              Zion
-            </Link>
-          </div>
-          <div className="hidden md:block" />
-          <Suspense fallback={<Skeleton className="h-8 w-40" />}>
-            <UserMenu />
-          </Suspense>
-        </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">
-          <Suspense fallback={null}>
-            <PlanBanner params={params} />
-          </Suspense>
-          {children}
-        </main>
       </div>
+    </>
+  );
+  return (
+    <SidebarProvider>
+      {/* These read the URL, which Cache Components resolve at request time. */}
+      <Suspense fallback={null}>
+        <CommandMenu />
+      </Suspense>
+      <div className="flex min-h-full flex-1">
+        <Sidebar>
+          <div className="flex flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto p-2 pt-3">
+            {navigation}
+          </div>
+          <Suspense fallback={null}>
+            <SidebarFooter />
+          </Suspense>
+        </Sidebar>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Sticky, so the way back, search and your account stay in reach on long pages. */}
+          <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-border bg-background/85 px-3 backdrop-blur-xl md:px-4">
+            <MobileMenu>{navigation}</MobileMenu>
+            <SidebarToggle />
+            <span aria-hidden className="hidden h-4 w-px bg-border md:block" />
+            <div className="min-w-0 flex-1">
+              <Suspense fallback={null}>
+                <WorkspaceBreadcrumbs />
+              </Suspense>
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="md:hidden">
+                <CommandMenuTrigger variant="icon" />
+              </div>
+              <Suspense fallback={null}>
+                <Indicators params={params} />
+              </Suspense>
+              <Suspense fallback={<Skeleton className="size-8 rounded-full" />}>
+                <UserMenu />
+              </Suspense>
+            </div>
+          </header>
+          {/* A page that marks itself data-fullbleed (the AI Workspace) takes the whole area. */}
+          <main
+            id="main"
+            className="flex-1 px-4 py-6 has-[[data-fullbleed]]:p-0 md:px-8 md:py-8 md:has-[[data-fullbleed]]:p-0"
+          >
+            <div className="mx-auto w-full max-w-7xl has-[[data-fullbleed]]:max-w-none">
+              <Suspense fallback={null}>
+                <PlanBanner params={params} />
+              </Suspense>
+              {children}
+            </div>
+          </main>
+        </div>
+      </div>
+    </SidebarProvider>
+  );
+}
+
+function NavSkeleton() {
+  return (
+    <div className="grid gap-2 px-1">
+      {Array.from({ length: 10 }, (_, i) => (
+        <Skeleton key={i} className="h-6" />
+      ))}
     </div>
   );
 }
 
-/** The navigation with its badges: approvals waiting for a decision and unread notifications. */
+/** The navigation with its badge: approvals waiting for a decision. */
 async function Nav({ params }: Pick<LayoutProps<"/w/[orgSlug]">, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
@@ -74,12 +119,16 @@ async function Nav({ params }: Pick<LayoutProps<"/w/[orgSlug]">, "params">) {
                 attention.workflowApprovals +
                 attention.replyApprovals +
                 attention.codeProposals,
-              "/notifications": attention.unreadNotifications,
             }
           : {}
       }
     />
   );
+}
+
+async function Indicators({ params }: Pick<LayoutProps<"/w/[orgSlug]">, "params">) {
+  const { orgSlug } = await params;
+  return <HeaderIndicators orgSlug={orgSlug} />;
 }
 
 async function Switcher({ params }: Pick<LayoutProps<"/w/[orgSlug]">, "params">) {

@@ -7,7 +7,7 @@ import {
 } from "@zion/ui/components/card";
 import { Field, Input, Select } from "@zion/ui/components/form";
 import { EmptyState } from "@zion/ui/components/states";
-import { cn } from "@zion/ui/lib/utils";
+import { cn, scrollRegion } from "@zion/ui/lib/utils";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { deleteUsageLimit, setUsageLimit } from "@/app/ai-actions";
@@ -74,7 +74,7 @@ async function Usage({ params }: Pick<Props, "params">) {
               <DailySpendChart monthStart={usage.monthStart} daily={usage.daily} />
               <Disclosure summary="Show as a table">
                 <table className="w-full max-w-sm text-sm">
-                  <thead className="border-b border-border text-left text-xs text-muted-foreground">
+                  <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                     <tr>
                       <th className="py-2 pr-3 font-medium">Day</th>
                       <th className="py-2 pl-3 text-right font-medium">Est. cost</th>
@@ -238,9 +238,9 @@ async function Usage({ params }: Pick<Props, "params">) {
           {usage.byModel.length === 0 ? (
             <EmptyState title="No AI usage this month" />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" {...scrollRegion("Usage by model")}>
               <table className="w-full min-w-150 text-sm">
-                <thead className="border-b border-border text-left text-xs text-muted-foreground">
+                <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                   <tr>
                     <th className="py-2 pr-3 font-medium">Model</th>
                     <th className="px-3 py-2 text-right font-medium">Calls</th>

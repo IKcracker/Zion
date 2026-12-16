@@ -7,6 +7,8 @@ import {
   CardTitle,
 } from "@zion/ui/components/card";
 import { Alert, Skeleton } from "@zion/ui/components/states";
+import { StatusBadge } from "@zion/ui/components/status-badge";
+import { cn } from "@zion/ui/lib/utils";
 import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -14,6 +16,7 @@ import { Suspense } from "react";
 import { publicGet } from "@/lib/api";
 import { ENTITLEMENT_LABEL, formatPrice, LIMIT_KEYS } from "@/lib/format";
 import type { Plan } from "@/lib/types";
+import { PageHero } from "@/components/marketing";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -45,38 +48,43 @@ const FAQ = [
 
 export default function PricingPage() {
   return (
-    <main className="mx-auto grid w-full max-w-6xl gap-12 px-6 py-16">
-      <div className="grid gap-3">
-        <h1 className="text-4xl font-semibold tracking-tight">Pricing</h1>
-        <p className="max-w-2xl text-lg text-muted-foreground">
-          Monthly plans per organisation. Every plan includes the MCP gateway, the AI workspace,
-          knowledge, support tickets and reports. Prices exclude any applicable taxes.
-        </p>
-      </div>
-      <Suspense
-        fallback={
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-80" />
-            ))}
-          </div>
+    <main id="main" className="flex-1">
+      <PageHero
+        eyebrow="Pricing"
+        title="Simple plans for every team"
+        description={
+          <>
+            Monthly plans per organisation. Every plan includes the MCP gateway, the AI workspace,
+            knowledge, support tickets and reports. Prices exclude any applicable taxes.
+          </>
         }
-      >
-        <Plans />
-      </Suspense>
-      <section aria-labelledby="faq" className="grid gap-6">
-        <h2 id="faq" className="text-2xl font-semibold tracking-tight">
-          Questions
-        </h2>
-        <dl className="grid gap-6 md:grid-cols-2">
-          {FAQ.map((item) => (
-            <div key={item.q}>
-              <dt className="font-medium">{item.q}</dt>
-              <dd className="mt-1 text-sm text-muted-foreground">{item.a}</dd>
+      />
+      <div className="mx-auto grid w-full max-w-6xl gap-12 px-6 py-16">
+        <Suspense
+          fallback={
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-80" />
+              ))}
             </div>
-          ))}
-        </dl>
-      </section>
+          }
+        >
+          <Plans />
+        </Suspense>
+        <section aria-labelledby="faq" className="grid gap-6">
+          <h2 id="faq" className="text-2xl font-semibold tracking-tight">
+            Questions
+          </h2>
+          <dl className="grid gap-6 md:grid-cols-2">
+            {FAQ.map((item) => (
+              <div key={item.q}>
+                <dt className="font-medium">{item.q}</dt>
+                <dd className="mt-1 text-sm text-muted-foreground">{item.a}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
     </main>
   );
 }
@@ -91,10 +99,20 @@ async function Plans() {
       {plans.map((plan) => (
         <Card
           key={plan.key}
-          className={plan.key === "professional" ? "border-primary/50" : undefined}
+          // Cards are equal height and each action sits on the same line, whatever the list length.
+          className={cn(
+            "flex flex-col",
+            plan.key === "professional" && "border-primary/60 ring-1 ring-primary/30",
+          )}
         >
           <CardHeader>
-            <CardTitle>{plan.name}</CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>{plan.name}</CardTitle>
+              {/* A fact, not a sales label: the trial is 14 days of this plan. */}
+              {plan.key === "professional" && (
+                <StatusBadge tone="info">Your trial plan</StatusBadge>
+              )}
+            </div>
             <p className="text-3xl font-semibold tabular-nums">
               {formatPrice(plan.monthlyPriceCents, plan.currency)}
               {plan.monthlyPriceCents !== null && (
@@ -103,15 +121,17 @@ async function Plans() {
             </p>
             <CardDescription>{plan.description}</CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-4">
+          <CardContent className="flex flex-1 flex-col gap-4">
             <ul className="grid gap-1.5 text-sm">
               {LIMIT_KEYS.map((key) => {
                 const e = plan.entitlements.find((x) => x.key === key);
                 if (!e) return null;
                 return (
                   <li key={key}>
-                    {e.limit === null ? "Unlimited" : e.limit}{" "}
-                    {ENTITLEMENT_LABEL[key]?.toLowerCase()}
+                    <span className="font-medium tabular-nums">
+                      {e.limit === null ? "Unlimited" : e.limit === 0 ? "No" : e.limit}
+                    </span>{" "}
+                    {sentenceCase(ENTITLEMENT_LABEL[key] ?? key)}
                   </li>
                 );
               })}
@@ -130,7 +150,13 @@ async function Plans() {
                 your workspace.
               </p>
             )}
-            <Button asChild variant={plan.selfServe ? "default" : "outline"}>
+            <Button
+              asChild
+              className="mt-auto"
+              variant={
+                plan.key === "professional" ? "default" : plan.selfServe ? "secondary" : "outline"
+              }
+            >
               <Link href="/register">Start free trial</Link>
             </Button>
           </CardContent>
@@ -138,4 +164,9 @@ async function Plans() {
       ))}
     </div>
   );
+}
+
+/** "Scheduled reports" → "scheduled reports", but "MCP connections" keeps its acronym. */
+function sentenceCase(label: string) {
+  return label.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
 }

@@ -11,72 +11,279 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  /* Native controls, scrollbars and form fields follow the scheme in use. */
+  color-scheme: light dark;
+  /* Zion design system (docs/DESIGN_SYSTEM.md). Values follow the design brief; the few that miss
+     WCAG AA as text are darkened for text only. scripts/a11y/audit.mjs checks every page. */
+  --background: #fafafa;
+  --sidebar: #f7f7f8;
+  --foreground: #18181b;
   --surface: #ffffff;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --border: #e2e8f0;
-  --primary: #6366f1;
+  --surface-raised: #ffffff;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --faint: #71717a;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  /* Accent #6366F1 (brief) is used for rings and tints; as text and as a white-text fill it is
+     darkened one step to reach 4.5:1 (docs/DESIGN_SYSTEM.md, "Accessible variants"). */
+  --primary: #4f46e5;
   --primary-foreground: #ffffff;
+  --brand: #4f46e5;
+  --brand-foreground: #ffffff;
   --ring: #6366f1;
-  --success: #16a34a;
-  --warning: #d97706;
-  --destructive: #dc2626;
+  --success: #15803d;
+  --warning: #b45309;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --shadow-color: 240 6% 10%;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
     --background: #09090b;
+    --sidebar: #0f0f11;
     --foreground: #fafafa;
-    --surface: #111113;
-    --muted: #1c1c1f;
+    --surface: #18181b;
+    --surface-raised: #202024;
+    --muted: #232327;
     --muted-foreground: #a1a1aa;
+    --faint: #71717a;
     --border: #27272a;
+    --border-strong: #3f3f46;
     --primary: #818cf8;
+    --primary-foreground: #09090b;
+    --brand: #5b5bd6;
+    --brand-foreground: #ffffff;
     --ring: #818cf8;
-    --success: #22c55e;
-    --warning: #f59e0b;
-    --destructive: #ef4444;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --destructive: #f87171;
+    --destructive-foreground: #09090b;
+    --shadow-color: 0 0% 0%;
   }
 }
 
+.light {
+  color-scheme: light;
+}
+
 .dark {
+  color-scheme: dark;
   --background: #09090b;
+  --sidebar: #0f0f11;
   --foreground: #fafafa;
-  --surface: #111113;
-  --muted: #1c1c1f;
+  --surface: #18181b;
+  --surface-raised: #202024;
+  --muted: #232327;
   --muted-foreground: #a1a1aa;
+  --faint: #71717a;
   --border: #27272a;
+  --border-strong: #3f3f46;
   --primary: #818cf8;
+  --primary-foreground: #09090b;
+  --brand: #5b5bd6;
+  --brand-foreground: #ffffff;
   --ring: #818cf8;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --destructive: #ef4444;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --destructive: #f87171;
+  --destructive-foreground: #09090b;
+  --shadow-color: 0 0% 0%;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --color-ring: var(--ring);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --shadow-card:
+    0 1px 2px 0 hsl(var(--shadow-color) / 0.05), 0 1px 3px -1px hsl(var(--shadow-color) / 0.06);
+  --shadow-elevated:
+    0 1px 2px hsl(var(--shadow-color) / 0.06), 0 8px 24px -6px hsl(var(--shadow-color) / 0.14);
+  --shadow-float:
+    0 2px 4px hsl(var(--shadow-color) / 0.06), 0 24px 64px -16px hsl(var(--shadow-color) / 0.3);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-fade-up: fade-up 0.5s var(--ease-out-soft) both;
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/*
+ * Inline links. Always underlined: a link inside a sentence must be recognisable without relying
+ * on colour (WCAG 1.4.1), and the primary colour is too close to muted text to do that alone.
+ */
+@utility link {
+  color: var(--primary);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  text-underline-offset: 4px;
+  transition: text-decoration-color 150ms;
+  &:hover {
+    text-decoration-color: var(--primary);
+  }
+}
+
+/* A faint square grid that fades out towards the edges: hero and auth backgrounds. */
+@utility bg-grid {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--foreground) 6%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--foreground) 6%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+}
+
+/* A soft brand-coloured light from above: draws the eye to the hero without a gradient fill. */
+@utility bg-glow {
+  background-image: radial-gradient(
+    55% 45% at 50% 0%,
+    color-mix(in srgb, var(--brand) 16%, transparent),
+    transparent 70%
+  );
+}
+
+/* Text that fades from the foreground colour: large marketing headings only. */
+@utility text-gradient {
+  background: linear-gradient(
+    to bottom,
+    var(--foreground) 40%,
+    color-mix(in srgb, var(--foreground) 62%, transparent)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 @layer base {
   * {
     @apply border-border;
   }
+  html {
+    /* An anchor or focused field never lands underneath a sticky header. */
+    scroll-padding-top: 5rem;
+    -webkit-tap-highlight-color: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
   body {
     @apply bg-background font-sans text-foreground antialiased;
+  }
+  /* Headings break into even lines; body text avoids a single word on the last line. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
+  /* No 300 ms double-tap delay on anything that can be pressed. */
+  a,
+  button,
+  summary,
+  label,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
+  }
+  /*
+   * Anything that can be pressed shows a hand pointer (Tailwind 4 leaves buttons on the arrow),
+   * and every focusable element without its own ring gets the same one in the brand colour.
+   */
+  button:not(:disabled),
+  [role="button"],
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+  a:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible,
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+  }
+  /* A sideways-scrolling table or code block takes keyboard focus (scrollRegion in lib/utils). */
+  [role="region"][tabindex]:focus-visible {
+    border-radius: 0.5rem;
+  }
+}
+
+/*
+ * Touch screens: every control is at least 44px tall (WCAG 2.5.5, platform guidance), and form
+ * text is 16px so iOS does not zoom the page when a field takes focus. Unlayered on purpose: it
+ * must win over the size utilities on the components.
+ */
+@media (pointer: coarse) {
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="select"] {
+    min-height: 2.75rem;
+  }
+  [data-slot="button"] {
+    min-width: 2.75rem;
+  }
+  [data-slot="input"],
+  [data-slot="select"],
+  [data-slot="textarea"] {
+    font-size: 1rem;
+  }
+  [data-slot="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  [data-touch-target] {
+    min-height: 2.75rem;
+  }
+}
+
+/* People who ask for less motion get none: no pulsing skeletons, no slide or fade. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

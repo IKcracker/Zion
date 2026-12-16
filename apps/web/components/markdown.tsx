@@ -1,6 +1,7 @@
 "use client";
 
 import ReactMarkdown, { type Components } from "react-markdown";
+import { scrollRegion } from "@zion/ui/lib/utils";
 import remarkGfm from "remark-gfm";
 
 /** Drops react-markdown's AST node so it is not spread onto DOM elements. */
@@ -41,11 +42,12 @@ const components: Components = {
   pre: (props) => (
     <pre
       className="my-2 overflow-x-auto rounded-md border border-border bg-muted p-3 text-xs leading-relaxed"
+      {...scrollRegion("Code")}
       {...dom(props)}
     />
   ),
   table: (props) => (
-    <div className="my-2 overflow-x-auto">
+    <div className="my-2 overflow-x-auto" {...scrollRegion("Table")}>
       <table className="w-full border-collapse text-xs" {...dom(props)} />
     </div>
   ),

@@ -50,11 +50,11 @@ async function HeaderLinks({ params }: Pick<Props, "params">) {
   const org = await getWorkspace(orgSlug);
   return (
     <div className="flex gap-4 text-sm">
-      <Link className="text-primary hover:underline" href={`/w/${orgSlug}/usage`}>
+      <Link className="link" href={`/w/${orgSlug}/usage`}>
         Usage →
       </Link>
       {can(org.role, "credentials.manage") && (
-        <Link className="text-primary hover:underline" href={`/w/${orgSlug}/ai/settings`}>
+        <Link className="link" href={`/w/${orgSlug}/ai/settings`}>
           AI settings →
         </Link>
       )}
@@ -88,10 +88,7 @@ async function Conversations({ params, searchParams }: Props) {
               can(org.role, "credentials.manage") ? (
                 <>
                   Add an AI provider and its API key in{" "}
-                  <Link
-                    className="text-primary hover:underline"
-                    href={`/w/${org.slug}/ai/settings`}
-                  >
+                  <Link className="link" href={`/w/${org.slug}/ai/settings`}>
                     AI settings
                   </Link>
                   .
@@ -107,7 +104,7 @@ async function Conversations({ params, searchParams }: Props) {
             description="Conversations belong to a project. Create a project, or ask to be assigned to one."
           />
         ) : (
-          <Card>
+          <Card id="new" className="scroll-mt-20">
             <CardHeader>
               <CardTitle>New conversation</CardTitle>
               <CardDescription>
@@ -166,7 +163,7 @@ async function Conversations({ params, searchParams }: Props) {
             {showArchived ? "Archived conversations" : "Conversations"}
           </h2>
           <Link
-            className="text-xs text-primary hover:underline"
+            className="text-xs link"
             href={`/w/${org.slug}/ai${showArchived ? "" : "?archived=true"}`}
           >
             {showArchived ? "Show active" : "Show archived"}

@@ -4,13 +4,13 @@ import { Button } from "@zion/ui/components/button";
 import { Checkbox, Input, Select, Textarea } from "@zion/ui/components/form";
 import { Alert, EmptyState } from "@zion/ui/components/states";
 import { StatusBadge } from "@zion/ui/components/status-badge";
-import { cn } from "@zion/ui/lib/utils";
+import { cn, scrollRegion } from "@zion/ui/lib/utils";
 import {
   AI_ATTACHMENT_MAX_BYTES,
   AI_ATTACHMENT_MEDIA_TYPE,
   AI_ATTACHMENTS_MAX_TOTAL_BYTES,
 } from "@zion/validators";
-import { Loader2, Paperclip, Send, Square, Wrench, X } from "lucide-react";
+import { ArrowUp, Loader2, Paperclip, Sparkles, Square, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
@@ -351,10 +351,10 @@ export function Chat({
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="flex flex-1 flex-col gap-6">
       <ConversationBar orgSlug={orgSlug} conversation={conversation} models={models} busy={busy} />
 
-      <div className="grid gap-5" aria-live="polite">
+      <div className="grid flex-1 content-start gap-8" aria-live="polite">
         {shown.length === 0 && !live && (
           <EmptyState
             title="Start the conversation"
@@ -427,7 +427,7 @@ export function Chat({
       </div>
 
       {conversation.canPost ? (
-        <div className="sticky bottom-3 grid gap-2 rounded-lg border border-border bg-surface p-3 shadow-sm">
+        <div className="sticky bottom-0 grid gap-2 bg-gradient-to-t from-background from-70% to-transparent pt-6 pb-4">
           {error && <Alert>{error}</Alert>}
           {elsewhere && (
             <Alert tone="info">
@@ -457,7 +457,7 @@ export function Chat({
             </ul>
           )}
           <form
-            className="flex items-end gap-2"
+            className="grid gap-1 rounded-2xl border border-border bg-surface p-2 shadow-elevated transition-colors focus-within:border-border-strong"
             onSubmit={(event) => {
               event.preventDefault();
               void send();
@@ -474,23 +474,13 @@ export function Chat({
                 event.target.value = "";
               }}
             />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Attach text files"
-              disabled={busy}
-              onClick={() => fileRef.current?.click()}
-            >
-              <Paperclip aria-hidden />
-            </Button>
             <Textarea
               aria-label="Message"
               value={draft}
               rows={Math.min(8, Math.max(1, draft.split("\n").length))}
               maxLength={50_000}
-              placeholder="Ask a question…"
-              className="min-h-9 flex-1 resize-none"
+              placeholder={`Ask about ${conversation.projectName}…`}
+              className="max-h-60 min-h-11 resize-none border-0 bg-transparent px-2 py-1.5 shadow-none hover:border-0 focus-visible:ring-0"
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -499,19 +489,46 @@ export function Chat({
                 }
               }}
             />
-            {busy ? (
-              <Button type="button" variant="outline" onClick={stop} disabled={stopping}>
-                <Square aria-hidden /> {stopping ? "Stopping…" : "Stop"}
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Attach text files"
+                disabled={busy}
+                onClick={() => fileRef.current?.click()}
+              >
+                <Paperclip aria-hidden />
               </Button>
-            ) : (
-              <Button type="submit" disabled={!draft.trim()}>
-                <Send aria-hidden /> Send
-              </Button>
-            )}
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                {conversation.modelName}
+              </span>
+              {busy ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={stop}
+                  disabled={stopping}
+                >
+                  <Square aria-hidden /> {stopping ? "Stopping…" : "Stop"}
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  size="icon"
+                  aria-label="Send"
+                  className="rounded-full"
+                  disabled={!draft.trim()}
+                >
+                  <ArrowUp aria-hidden />
+                </Button>
+              )}
+            </div>
           </form>
-          <p className="text-xs text-muted-foreground">
-            Enter to send, Shift+Enter for a new line. Tool results and attachments are treated as
-            untrusted data; replies can be wrong, so check important facts.
+          <p className="text-center text-xs text-muted-foreground">
+            Enter to send, Shift+Enter for a new line. Tool results and attachments are untrusted
+            data; replies can be wrong, so check important facts.
           </p>
         </div>
       ) : (
@@ -549,7 +566,7 @@ function UserBubble({
 }) {
   return (
     <div className="ml-auto grid max-w-[85%] justify-items-end gap-1">
-      <div className="rounded-lg bg-primary/10 px-3 py-2 text-sm whitespace-pre-wrap">{text}</div>
+      <div className="rounded-2xl bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap">{text}</div>
       {files.length > 0 && (
         <p className="text-xs text-muted-foreground">
           {files.map((f) => `${f.fileName} (${sizeLabel(f.sizeBytes)})`).join(" · ")}
@@ -566,10 +583,7 @@ function UserBubble({
               <li key={s.n}>
                 [{s.n}]{" "}
                 {s.available && s.documentId ? (
-                  <Link
-                    className="text-primary hover:underline"
-                    href={`/w/${orgSlug}/knowledge/documents/${s.documentId}`}
-                  >
+                  <Link className="link" href={`/w/${orgSlug}/knowledge/documents/${s.documentId}`}>
                     {s.documentTitle}
                   </Link>
                 ) : (
@@ -590,9 +604,17 @@ function UserBubble({
 
 function AssistantFrame({ meta, children }: { meta: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid max-w-[95%] gap-1">
-      <p className="text-xs text-muted-foreground">{meta}</p>
-      <div className="rounded-lg border border-border bg-surface px-4 py-3">{children}</div>
+    <div className="grid gap-2">
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span
+          aria-hidden
+          className="flex size-5 items-center justify-center rounded-md bg-brand text-brand-foreground"
+        >
+          <Sparkles className="size-3" />
+        </span>
+        {meta}
+      </p>
+      <div className="min-w-0 text-sm leading-relaxed">{children}</div>
     </div>
   );
 }
@@ -602,11 +624,7 @@ function RememberForm({ projectId, messageId }: { projectId: string; messageId: 
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
-      <button
-        type="button"
-        className="mt-2 text-xs text-primary hover:underline"
-        onClick={() => setOpen(true)}
-      >
+      <button type="button" className="mt-2 text-xs link" onClick={() => setOpen(true)}>
         Save a fact as project memory…
       </button>
     );
@@ -727,7 +745,7 @@ function ToolItem({
           </span>
         )}
         {status === "awaiting_approval" && approvalId && (
-          <Link href={`/w/${orgSlug}/approvals`} className="text-primary hover:underline">
+          <Link href={`/w/${orgSlug}/approvals`} className="link">
             Review in Approvals →
           </Link>
         )}
@@ -736,7 +754,9 @@ function ToolItem({
       {args !== undefined && (
         <details className="mt-1">
           <summary className="cursor-pointer text-muted-foreground">Arguments</summary>
-          <pre className="mt-1 overflow-x-auto font-mono">{JSON.stringify(args, null, 2)}</pre>
+          <pre className="mt-1 overflow-x-auto font-mono" {...scrollRegion("Arguments")}>
+            {JSON.stringify(args, null, 2)}
+          </pre>
         </details>
       )}
     </div>
@@ -766,13 +786,13 @@ function ConversationBar({
   const disabled = busy || working || !conversation.isOwner;
 
   return (
-    <div className="grid gap-2 rounded-lg border border-border bg-surface p-3">
+    <div className="grid gap-2 rounded-lg border border-border bg-surface/60 px-3 py-2">
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <label className="flex items-center gap-2">
+        <label className="flex max-w-full min-w-0 items-center gap-2">
           <span className="text-xs text-muted-foreground">Model</span>
           <Select
             aria-label="Model"
-            className="h-8 w-auto"
+            className="h-8 w-auto max-w-full min-w-0 truncate"
             value={conversation.modelId}
             disabled={disabled}
             onChange={(event) =>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { scrollRegion } from "@zion/ui/lib/utils";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -33,13 +34,13 @@ const components: Components = {
       </a>
     ),
   table: (props) => (
-    <div className="my-4 overflow-x-auto">
+    <div className="my-4 overflow-x-auto" {...scrollRegion("Table")}>
       <table className="w-full min-w-120 text-sm" {...dom(props)} />
     </div>
   ),
   thead: (props) => (
     <thead
-      className="border-b border-border text-left text-xs text-muted-foreground"
+      className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground"
       {...dom(props)}
     />
   ),

@@ -19,7 +19,7 @@ import { getWorkspace } from "@/lib/data";
 import { formatDateTime, SCOPE_LABEL } from "@/lib/format";
 import type { Client, KnowledgeCollection, Project } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Knowledge" };
+export const metadata: Metadata = { title: "Knowledge base" };
 
 type Props = PageProps<"/w/[orgSlug]/knowledge">;
 
@@ -27,7 +27,7 @@ export default function KnowledgePage({ params }: Props) {
   return (
     <div className="grid gap-6">
       <PageHeader
-        title="Knowledge"
+        title="Knowledge base"
         description="Documents the assistant can cite. Shared collections reach every project; client and project collections reach only the people who can open that client or project."
       />
       <Suspense fallback={<ListSkeleton />}>

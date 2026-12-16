@@ -12,7 +12,7 @@ const LABEL = { ok: "Operational", degraded: "Degraded", unreachable: "Unavailab
 /** Public service status. States only: versions and dependency details stay internal. */
 export default function StatusPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-16">
+    <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-6 py-16">
       <Card>
         <CardHeader>
           <h1 className="text-base font-semibold">Platform status</h1>

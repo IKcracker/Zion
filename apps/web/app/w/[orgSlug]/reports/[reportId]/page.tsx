@@ -45,7 +45,7 @@ async function ReportView({ params }: Pick<Props, "params">) {
         description={`${f.project.client} · ${formatDate(report.periodStart)} – ${formatDate(report.periodEnd)}`}
         actions={
           <div className="flex items-center gap-3">
-            <Link className="text-sm text-primary hover:underline" href={`${base}/reports`}>
+            <Link className="text-sm link" href={`${base}/reports`}>
               All reports
             </Link>
             {report.canDelete && (

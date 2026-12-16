@@ -21,7 +21,10 @@ export default async function DocPage({ params }: Props) {
   const index = DOCS.indexOf(doc);
   const next = DOCS[index + 1];
   return (
-    <main className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-12 md:grid-cols-[14rem_1fr]">
+    <main
+      id="main"
+      className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-12 md:grid-cols-[14rem_1fr]"
+    >
       <nav aria-label="Documentation" className="hidden md:block">
         <ul className="sticky top-6 grid gap-1 text-sm">
           {DOCS.map((d) => (
@@ -49,7 +52,7 @@ export default async function DocPage({ params }: Props) {
         {next && (
           <p className="mt-10 border-t border-border pt-4 text-sm">
             Next:{" "}
-            <Link className="text-primary hover:underline" href={`/docs/${next.slug}`}>
+            <Link className="link" href={`/docs/${next.slug}`}>
               {next.title}
             </Link>
           </p>

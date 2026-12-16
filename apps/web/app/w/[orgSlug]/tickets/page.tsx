@@ -2,14 +2,13 @@ import { Card, CardContent } from "@zion/ui/components/card";
 import { Checkbox, Field, Input, Select, Textarea } from "@zion/ui/components/form";
 import { EmptyState } from "@zion/ui/components/states";
 import { StatusBadge } from "@zion/ui/components/status-badge";
-import { cn } from "@zion/ui/lib/utils";
 import { TICKET_CATEGORIES, TICKET_PRIORITIES } from "@zion/validators";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { createTicket } from "@/app/support-actions";
 import { ActionForm } from "@/components/action-form";
-import { Disclosure, ListSkeleton, PageHeader } from "@/components/page";
+import { Disclosure, ListSkeleton, PageHeader, ViewTabs } from "@/components/page";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import {
@@ -69,28 +68,16 @@ async function Tickets({ params, searchParams }: Props) {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <nav aria-label="Ticket views" className="flex gap-1">
-          {VIEWS.filter((v) => v.key !== "triage" || canTriage).map((v) => (
-            <Link
-              key={v.key}
-              href={`/w/${orgSlug}/tickets${v.key === "open" ? "" : `?view=${v.key}`}`}
-              aria-current={view === v.key ? "page" : undefined}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-sm",
-                view === v.key
-                  ? "bg-primary/10 font-medium text-primary"
-                  : "text-muted-foreground hover:bg-muted",
-              )}
-            >
-              {v.label}
-            </Link>
-          ))}
-        </nav>
+        <ViewTabs
+          label="Ticket views"
+          items={VIEWS.filter((v) => v.key !== "triage" || canTriage).map((v) => ({
+            href: `/w/${orgSlug}/tickets${v.key === "open" ? "" : `?view=${v.key}`}`,
+            label: v.label,
+            active: view === v.key,
+          }))}
+        />
         {canAdmin && (
-          <Link
-            className="text-sm text-primary hover:underline"
-            href={`/w/${orgSlug}/settings/integrations`}
-          >
+          <Link className="text-sm link" href={`/w/${orgSlug}/settings/integrations`}>
             Ticket integrations
           </Link>
         )}

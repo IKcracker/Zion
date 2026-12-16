@@ -66,7 +66,7 @@ async function Account() {
           <CardTitle>Security</CardTitle>
         </CardHeader>
         <CardContent>
-          <Link className="text-sm text-primary hover:underline" href="/account/password">
+          <Link className="text-sm link" href="/account/password">
             Change password
           </Link>
         </CardContent>

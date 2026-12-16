@@ -8,7 +8,7 @@ import { Suspense } from "react";
 import { ListSkeleton, PageHeader, PermissionDenied } from "@/components/page";
 import { api, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
-import { formatDateTime, label } from "@/lib/format";
+import { describeAudit, formatDateTime } from "@/lib/format";
 import type { AuditEntry } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Activity" };
@@ -27,16 +27,6 @@ export default function ActivityPage({ params, searchParams }: Props) {
       </Suspense>
     </>
   );
-}
-
-function describe(entry: AuditEntry): string {
-  const [table, op] = entry.action.split(".");
-  const name = typeof entry.metadata.name === "string" ? ` “${entry.metadata.name}”` : "";
-  const changed = Array.isArray(entry.metadata.changed)
-    ? ` (${(entry.metadata.changed as string[]).map(label).join(", ")})`
-    : "";
-  const verb = op === "insert" ? "created" : op === "update" ? "updated" : "deleted";
-  return `${label(table?.replace(/s$/, "") ?? entry.targetType)}${name} ${verb}${changed}`;
 }
 
 async function Activity({ params, searchParams }: Props) {
@@ -59,7 +49,7 @@ async function Activity({ params, searchParams }: Props) {
               className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-3"
             >
               <div className="min-w-0">
-                <p className="text-sm">{describe(entry)}</p>
+                <p className="text-sm">{describeAudit(entry)}</p>
                 <p className="text-xs text-muted-foreground">
                   by {entry.actorName || entry.actorEmail || "system"}
                   {entry.requestId && <span className="font-mono"> · {entry.requestId}</span>}

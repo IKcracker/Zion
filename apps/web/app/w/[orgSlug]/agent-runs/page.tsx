@@ -11,7 +11,7 @@ import { getWorkspace } from "@/lib/data";
 import { ACTIVE_RUN, label } from "@/lib/format";
 import type { AgentRun } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Agent runs" };
+export const metadata: Metadata = { title: "Execution logs" };
 
 type Props = PageProps<"/w/[orgSlug]/agent-runs">;
 
@@ -29,7 +29,7 @@ export default function AgentRunsPage({ params, searchParams }: Props) {
   return (
     <div className="grid gap-6">
       <PageHeader
-        title="Agent runs"
+        title="Execution logs"
         description="Every run, its trigger, the person it acted as and how it ended."
       />
       <Suspense fallback={<ListSkeleton />}>

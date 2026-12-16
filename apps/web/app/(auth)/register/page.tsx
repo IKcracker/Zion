@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
+import { PasswordInput } from "@/components/password-input";
 import { AuthCard } from "@/components/auth-card";
 import { publicGet } from "@/lib/api";
 import { safeNext } from "@/lib/env";
@@ -20,7 +21,7 @@ export default function RegisterPage({ searchParams }: PageProps<"/register">) {
       footer={
         <>
           Already registered?{" "}
-          <Link className="text-primary hover:underline" href="/login">
+          <Link className="link" href="/login">
             Sign in
           </Link>
         </>
@@ -40,7 +41,7 @@ async function RegisterForm({ searchParams }: Pick<PageProps<"/register">, "sear
   ]);
   const next = safeNext(query.next);
   return (
-    <ActionForm action={signUp} submitLabel="Create account" pendingLabel="Creating…">
+    <ActionForm action={signUp} submitLabel="Create account" pendingLabel="Creating…" wideSubmit>
       {status?.signupInviteOnly && (
         <Alert tone="info">
           Zion is in private beta. Sign up with the email address your invitation was sent to.
@@ -54,10 +55,9 @@ async function RegisterForm({ searchParams }: Pick<PageProps<"/register">, "sear
         <Input id="email" name="email" type="email" autoComplete="email" required />
       </Field>
       <Field label="Password" htmlFor="password" hint="At least 8 characters.">
-        <Input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           autoComplete="new-password"
           minLength={8}
           required

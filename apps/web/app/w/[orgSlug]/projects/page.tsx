@@ -1,6 +1,7 @@
 import { Card } from "@zion/ui/components/card";
 import { EmptyState } from "@zion/ui/components/states";
 import { StatusBadge } from "@zion/ui/components/status-badge";
+import { scrollRegion } from "@zion/ui/lib/utils";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -36,7 +37,7 @@ async function Projects({ params }: Pick<PageProps<"/w/[orgSlug]/projects">, "pa
         title="No projects"
         description="Projects you create or are assigned to appear here."
         action={
-          <Link className="text-sm text-primary hover:underline" href={`/w/${org.slug}/clients`}>
+          <Link className="text-sm link" href={`/w/${org.slug}/clients`}>
             Open clients
           </Link>
         }
@@ -44,9 +45,9 @@ async function Projects({ params }: Pick<PageProps<"/w/[orgSlug]/projects">, "pa
     );
   }
   return (
-    <Card className="overflow-x-auto">
+    <Card className="overflow-x-auto" {...scrollRegion("Projects")}>
       <table className="w-full min-w-160 text-sm">
-        <thead className="border-b border-border text-left text-xs text-muted-foreground">
+        <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
           <tr>
             <th className="px-5 py-3 font-medium">Project</th>
             <th className="px-3 py-3 font-medium">Client</th>

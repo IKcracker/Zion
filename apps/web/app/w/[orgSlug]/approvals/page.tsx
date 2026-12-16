@@ -76,17 +76,14 @@ function ApprovalCard({ approval, orgSlug }: { approval: ApprovalRequest; orgSlu
           ` · decided by ${approval.decidedByName ?? "—"} ${formatDateTime(approval.decidedAt)}`}
         {approval.rejectionReason && ` · “${approval.rejectionReason}”`}
         {" · "}
-        <Link
-          className="text-primary hover:underline"
-          href={`/w/${orgSlug}/mcp/${approval.connectionId}`}
-        >
+        <Link className="link" href={`/w/${orgSlug}/mcp/${approval.connectionId}`}>
           Connection
         </Link>
         {(approval.agentRunId || approval.workflowRunId) && (
           <>
             {" · "}
             <Link
-              className="text-primary hover:underline"
+              className="link"
               href={`/w/${orgSlug}/${approval.agentRunId ? `agent-runs/${approval.agentRunId}` : `workflow-runs/${approval.workflowRunId}`}`}
             >
               {approval.agentRunId ? "Agent run" : "Workflow run"}
@@ -192,10 +189,7 @@ async function Approvals({ params }: Pick<Props, "params">) {
           <CardContent className="grid gap-3">
             {support.drafts.map((d) => (
               <div key={d.id} className="grid gap-1">
-                <Link
-                  className="text-sm text-primary hover:underline"
-                  href={`/w/${org.slug}/tickets/${d.ticketId}`}
-                >
+                <Link className="text-sm link" href={`/w/${org.slug}/tickets/${d.ticketId}`}>
                   #{d.ticketNumber} {d.ticketSubject}
                 </Link>
                 <DraftCard draft={d} canEdit={false} externalChannel={null} />

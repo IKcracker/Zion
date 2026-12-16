@@ -6,11 +6,14 @@ export function EmptyState({
   title,
   description,
   action,
+  icon,
   className,
 }: {
   title: string;
   description?: React.ReactNode;
   action?: React.ReactNode;
+  /** A decorative icon above the title (rendered hidden from screen readers). */
+  icon?: React.ReactNode;
   className?: string;
 }) {
   return (
@@ -21,6 +24,14 @@ export function EmptyState({
         className,
       )}
     >
+      {icon && (
+        <div
+          aria-hidden
+          className="mb-1 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5"
+        >
+          {icon}
+        </div>
+      )}
       <p className="text-sm font-medium">{title}</p>
       {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-2">{action}</div>}

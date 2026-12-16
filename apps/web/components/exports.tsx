@@ -26,7 +26,7 @@ export function ExportList({ exports }: { exports: DataExport[] }) {
                   {formatDateTime(e.expiresAt)}
                 </span>
                 <a
-                  className="text-primary hover:underline"
+                  className="link"
                   href={`/api/exports/${e.id}`}
                   download
                   title={e.sha256 ? `SHA-256 ${e.sha256}` : undefined}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageHero } from "@/components/marketing";
 
 export const metadata: Metadata = {
   title: "Features",
@@ -79,33 +80,41 @@ const GROUPS = [
 
 export default function FeaturesPage() {
   return (
-    <main className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-16">
-      <div className="grid gap-3">
-        <h1 className="text-4xl font-semibold tracking-tight">Features</h1>
-        <p className="max-w-2xl text-lg text-muted-foreground">
-          Zion connects people, AI providers and the systems your clients already use, with policy,
-          approval and isolation built into every path.
-        </p>
-      </div>
-      <div className="grid gap-8 md:grid-cols-2">
-        {GROUPS.map((group) => (
-          <section key={group.title} className="grid content-start gap-3">
-            <h2 className="text-xl font-semibold">{group.title}</h2>
-            <ul className="grid gap-1.5 text-sm text-muted-foreground">
-              {group.points.map((point) => (
-                <li key={point} className="flex gap-2">
-                  <span aria-hidden className="text-primary">
-                    •
-                  </span>
-                  {point}
-                </li>
-              ))}
-            </ul>
-            <Link className="text-sm text-primary hover:underline" href={group.doc}>
-              Read the guide
-            </Link>
-          </section>
-        ))}
+    <main id="main" className="flex-1">
+      <PageHero
+        eyebrow="Platform"
+        title="Everything a technology team needs to run AI safely"
+        description={
+          <>
+            Zion connects people, AI providers and the systems your clients already use, with
+            policy, approval and isolation built into every path.
+          </>
+        }
+      />
+      <div className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-16">
+        <div className="grid gap-4 md:grid-cols-2">
+          {GROUPS.map((group) => (
+            <section
+              key={group.title}
+              className="grid content-start gap-3 rounded-lg border border-border bg-surface p-6"
+            >
+              <h2 className="text-lg font-semibold">{group.title}</h2>
+              <ul className="grid gap-1.5 text-sm text-muted-foreground">
+                {group.points.map((point) => (
+                  <li key={point} className="flex gap-2">
+                    <span aria-hidden className="text-primary">
+                      •
+                    </span>
+                    {point}
+                  </li>
+                ))}
+              </ul>
+              <Link className="text-sm link" href={group.doc}>
+                Read the guide
+              </Link>
+            </section>
+          ))}
+        </div>
       </div>
     </main>
   );

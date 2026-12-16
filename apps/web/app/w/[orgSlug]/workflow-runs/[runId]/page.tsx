@@ -59,10 +59,7 @@ async function RunView({ params }: Pick<Props, "params">) {
         description={`${label(run.triggerKind)} run in ${run.projectName}, acting as ${run.runAsName ?? "—"} · ${formatDateTime(run.createdAt)}`}
         actions={
           <div className="flex items-center gap-3">
-            <Link
-              className="text-sm text-primary hover:underline"
-              href={`/w/${orgSlug}/workflows/${run.workflowId}`}
-            >
+            <Link className="text-sm link" href={`/w/${orgSlug}/workflows/${run.workflowId}`}>
               Workflow
             </Link>
             {permissions.canRetry && (
@@ -136,7 +133,7 @@ async function RunView({ params }: Pick<Props, "params">) {
                         <>
                           {" · "}
                           <Link
-                            className="text-primary hover:underline"
+                            className="link"
                             href={`/w/${orgSlug}/agent-runs/${step.agentRunId}`}
                           >
                             Agent run
@@ -147,7 +144,7 @@ async function RunView({ params }: Pick<Props, "params">) {
                         <>
                           {" · "}
                           <Link
-                            className="text-primary hover:underline"
+                            className="link"
                             href={`/w/${orgSlug}/investigations/${step.investigationId}`}
                           >
                             Investigation
@@ -157,10 +154,7 @@ async function RunView({ params }: Pick<Props, "params">) {
                       {step.approvalRequestId && step.status === "awaiting_approval" && (
                         <>
                           {" · "}
-                          <Link
-                            className="text-primary hover:underline"
-                            href={`/w/${orgSlug}/approvals`}
-                          >
+                          <Link className="link" href={`/w/${orgSlug}/approvals`}>
                             Tool approval
                           </Link>
                         </>

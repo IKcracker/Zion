@@ -19,13 +19,13 @@ export default function SettingsPage({ params }: PageProps<"/w/[orgSlug]/setting
         title="Organisation settings"
         actions={
           <nav aria-label="Settings" className="flex flex-wrap gap-4 text-sm">
-            <Link className="text-primary hover:underline" href="settings/billing">
+            <Link className="link" href="settings/billing">
               Plan and billing
             </Link>
-            <Link className="text-primary hover:underline" href="settings/data">
+            <Link className="link" href="settings/data">
               Data and privacy
             </Link>
-            <Link className="text-primary hover:underline" href="settings/integrations">
+            <Link className="link" href="settings/integrations">
               Ticket integrations
             </Link>
           </nav>
@@ -143,7 +143,7 @@ async function Settings({ params }: Pick<PageProps<"/w/[orgSlug]/settings">, "pa
             <dd className="font-mono">{org.slug}</dd>
             <dt className="text-muted-foreground">Plan</dt>
             <dd>
-              <Link className="text-primary hover:underline" href="settings/billing">
+              <Link className="link" href="settings/billing">
                 {label(org.plan)}
               </Link>
             </dd>

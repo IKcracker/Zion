@@ -165,7 +165,7 @@ export function ProposalCard({
       </div>
       {investigationTitle && orgSlug && (
         <Link
-          className="text-xs text-primary hover:underline"
+          className="text-xs link"
           href={`/w/${orgSlug}/investigations/${proposal.investigationId}`}
         >
           {investigationTitle}
@@ -193,7 +193,7 @@ export function ProposalCard({
         {proposal.branch && `Branch ${proposal.branch}. `}
         {webLink(proposal.pullRequestUrl) && (
           <a
-            className="text-primary hover:underline"
+            className="link"
             href={webLink(proposal.pullRequestUrl)}
             target="_blank"
             rel="noreferrer"

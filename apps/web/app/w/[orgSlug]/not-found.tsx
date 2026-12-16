@@ -8,7 +8,7 @@ export default function WorkspaceNotFound() {
       title="Not found"
       description="It does not exist, or you do not have access to it."
       action={
-        <Link className="text-sm text-primary hover:underline" href="/workspaces">
+        <Link className="text-sm link" href="/workspaces">
           Back to your workspaces
         </Link>
       }

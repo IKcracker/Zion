@@ -1,6 +1,7 @@
 import { Card, CardDescription, CardHeader, CardTitle } from "@zion/ui/components/card";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageHero } from "@/components/marketing";
 
 export const metadata: Metadata = {
   title: "Integrations",
@@ -52,40 +53,45 @@ const SECTIONS = [
 
 export default function IntegrationsPage() {
   return (
-    <main className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-16">
-      <div className="grid gap-3">
-        <h1 className="text-4xl font-semibold tracking-tight">Integrations</h1>
-        <p className="max-w-2xl text-lg text-muted-foreground">
-          Zion works with the systems you already use instead of replacing them. Every connection is
-          scoped to a project environment and every call goes through the same policy engine.
+    <main id="main" className="flex-1">
+      <PageHero
+        eyebrow="Integrations"
+        title="Connect any system your clients already use"
+        description={
+          <>
+            Zion works with the systems you already use instead of replacing them. Every connection
+            is scoped to a project environment and every call goes through the same policy engine.
+          </>
+        }
+      />
+      <div className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-16">
+        {SECTIONS.map((section) => (
+          <section key={section.title} className="grid gap-4">
+            <h2 className="text-xl font-semibold">{section.title}</h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {section.items.map((item) => (
+                <Card key={item.name}>
+                  <CardHeader>
+                    <CardTitle>{item.name}</CardTitle>
+                    <CardDescription>{item.body}</CardDescription>
+                  </CardHeader>
+                </Card>
+              ))}
+            </div>
+          </section>
+        ))}
+        <p className="text-sm text-muted-foreground">
+          Setting one up? See{" "}
+          <Link className="link" href="/docs/mcp">
+            Connecting MCP servers
+          </Link>{" "}
+          and{" "}
+          <Link className="link" href="/docs/support">
+            Support and debugging
+          </Link>
+          .
         </p>
       </div>
-      {SECTIONS.map((section) => (
-        <section key={section.title} className="grid gap-4">
-          <h2 className="text-xl font-semibold">{section.title}</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {section.items.map((item) => (
-              <Card key={item.name}>
-                <CardHeader>
-                  <CardTitle>{item.name}</CardTitle>
-                  <CardDescription>{item.body}</CardDescription>
-                </CardHeader>
-              </Card>
-            ))}
-          </div>
-        </section>
-      ))}
-      <p className="text-sm text-muted-foreground">
-        Setting one up? See{" "}
-        <Link className="text-primary hover:underline" href="/docs/mcp">
-          Connecting MCP servers
-        </Link>{" "}
-        and{" "}
-        <Link className="text-primary hover:underline" href="/docs/support">
-          Support and debugging
-        </Link>
-        .
-      </p>
     </main>
   );
 }

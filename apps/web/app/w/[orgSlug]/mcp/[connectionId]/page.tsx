@@ -9,6 +9,7 @@ import {
 import { Checkbox, Field, Input, Select, Textarea } from "@zion/ui/components/form";
 import { Alert, EmptyState } from "@zion/ui/components/states";
 import { StatusBadge } from "@zion/ui/components/status-badge";
+import { scrollRegion } from "@zion/ui/lib/utils";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -195,7 +196,7 @@ async function ConnectionView({ params }: Pick<Props, "params">) {
         </CardContent>
       </Card>
 
-      <Card className="overflow-x-auto">
+      <Card className="overflow-x-auto" {...scrollRegion("Tool registry")}>
         <CardHeader>
           <CardTitle>Tool registry</CardTitle>
           <CardDescription>
@@ -212,7 +213,7 @@ async function ConnectionView({ params }: Pick<Props, "params">) {
             />
           ) : (
             <table className="w-full min-w-200 text-sm">
-              <thead className="border-b border-border text-left text-xs text-muted-foreground">
+              <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Tool</th>
                   <th className="px-3 py-2 font-medium">Operation</th>
@@ -388,7 +389,7 @@ async function ConnectionView({ params }: Pick<Props, "params">) {
         </Card>
       )}
 
-      <Card className="overflow-x-auto">
+      <Card className="overflow-x-auto" {...scrollRegion("Execution history")}>
         <CardHeader>
           <CardTitle>Execution history</CardTitle>
           <CardDescription>
@@ -400,7 +401,7 @@ async function ConnectionView({ params }: Pick<Props, "params">) {
             <EmptyState title="No executions yet" />
           ) : (
             <table className="w-full min-w-200 text-sm">
-              <thead className="border-b border-border text-left text-xs text-muted-foreground">
+              <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="py-2 pr-3 font-medium">When</th>
                   <th className="px-3 py-2 font-medium">Tool</th>

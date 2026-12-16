@@ -14,7 +14,7 @@ export default function GlobalError({
     <html lang="en">
       <body className="flex min-h-screen items-center justify-center p-6 font-sans">
         <title>Zion is unavailable</title>
-        <main className="max-w-md space-y-3 text-center">
+        <main id="main" className="max-w-md space-y-3 text-center">
           <h1 className="text-lg font-semibold">Zion could not load</h1>
           <p className="text-sm text-muted-foreground">
             Something went wrong on our side. Try again in a moment.

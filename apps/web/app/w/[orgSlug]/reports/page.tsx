@@ -269,7 +269,7 @@ async function Reports({ params }: Pick<Props, "params">) {
             <p className="text-sm text-muted-foreground">
               The plan&apos;s schedule limit is reached.{" "}
               {org.role === "owner" ? (
-                <Link className="text-primary hover:underline" href={`${base}/settings/billing`}>
+                <Link className="link" href={`${base}/settings/billing`}>
                   Change plan
                 </Link>
               ) : (

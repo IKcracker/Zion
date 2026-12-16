@@ -8,6 +8,7 @@ import {
 } from "@zion/ui/components/card";
 import { EmptyState } from "@zion/ui/components/states";
 import { StatusBadge } from "@zion/ui/components/status-badge";
+import { scrollRegion } from "@zion/ui/lib/utils";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -63,7 +64,7 @@ async function Access({ params }: Pick<Props, "params">) {
           <CardDescription>
             The client sees only approved, enabled tools for the chosen environment. Changes it
             proposes are held until a person approves them under{" "}
-            <Link className="text-primary hover:underline" href={`/w/${org.slug}/approvals`}>
+            <Link className="link" href={`/w/${org.slug}/approvals`}>
               Approvals
             </Link>
             .
@@ -82,7 +83,7 @@ async function Access({ params }: Pick<Props, "params">) {
         </CardContent>
       </Card>
 
-      <Card className="overflow-x-auto">
+      <Card className="overflow-x-auto" {...scrollRegion("Tool access")}>
         <CardHeader>
           <CardTitle>
             {isAdminRole(org.role) ? "All tokens in this organisation" : "Your tokens"}
@@ -93,7 +94,7 @@ async function Access({ params }: Pick<Props, "params">) {
             <EmptyState title="No tokens yet" />
           ) : (
             <table className="w-full min-w-200 text-sm">
-              <thead className="border-b border-border text-left text-xs text-muted-foreground">
+              <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Name</th>
                   <th className="px-3 py-2 font-medium">Scope</th>

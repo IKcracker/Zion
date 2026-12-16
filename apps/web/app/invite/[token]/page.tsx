@@ -32,7 +32,7 @@ async function Invite({ params }: Pick<PageProps<"/invite/[token]">, "params">) 
   // Signed-out visitors sign in (or register) first, then come straight back here.
   if (!(await getAccessToken())) {
     return (
-      <main className="mx-auto w-full max-w-md px-4 py-16">
+      <main id="main" className="mx-auto w-full max-w-md px-4 py-16">
         <Card>
           <CardHeader>
             <CardTitle>You have been invited to Zion</CardTitle>
@@ -41,16 +41,10 @@ async function Invite({ params }: Pick<PageProps<"/invite/[token]">, "params">) 
             </CardDescription>
           </CardHeader>
           <CardContent className="flex gap-3">
-            <Link
-              className="text-sm text-primary hover:underline"
-              href={`/login?next=${encodeURIComponent(path)}`}
-            >
+            <Link className="text-sm link" href={`/login?next=${encodeURIComponent(path)}`}>
               Sign in
             </Link>
-            <Link
-              className="text-sm text-primary hover:underline"
-              href={`/register?next=${encodeURIComponent(path)}`}
-            >
+            <Link className="text-sm link" href={`/register?next=${encodeURIComponent(path)}`}>
               Create account
             </Link>
           </CardContent>

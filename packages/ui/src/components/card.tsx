@@ -8,7 +8,7 @@ export function Card({ className, ...props }: React.ComponentProps<"div">) {
       className={cn(
         // min-w-0: as a grid or flex item a card shrinks to its track instead of growing to fit a
         // long unbroken line inside it (which pushed whole pages wider than a phone screen).
-        "min-w-0 rounded-lg border border-border bg-surface text-foreground shadow-xs",
+        "min-w-0 rounded-lg border border-border bg-surface text-foreground shadow-card",
         className,
       )}
       {...props}

@@ -8,6 +8,7 @@ import {
 import { Field, Input, Textarea } from "@zion/ui/components/form";
 import { EmptyState } from "@zion/ui/components/states";
 import { StatusBadge } from "@zion/ui/components/status-badge";
+import { scrollRegion } from "@zion/ui/lib/utils";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -21,7 +22,7 @@ import { formatDateTime, label, MCP_HEALTH_TONE, MCP_STATUS_TONE } from "@/lib/f
 import { getScopeGroups, MAY_CONFIGURE_MCP } from "@/lib/mcp";
 import type { McpConnection } from "@/lib/types";
 
-export const metadata: Metadata = { title: "MCP connections" };
+export const metadata: Metadata = { title: "MCP Manager" };
 
 type Props = PageProps<"/w/[orgSlug]/mcp">;
 
@@ -29,7 +30,7 @@ export default function McpPage({ params }: Props) {
   return (
     <div className="grid gap-6">
       <PageHeader
-        title="MCP connections"
+        title="MCP Manager"
         description="Remote MCP servers registered for your projects. Tools are exposed only after review, and every call goes through Zion's policy engine."
         actions={
           <Suspense>
@@ -47,7 +48,7 @@ export default function McpPage({ params }: Props) {
 async function AccessLink({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   return (
-    <Link className="text-sm text-primary hover:underline" href={`/w/${orgSlug}/mcp/access`}>
+    <Link className="text-sm link" href={`/w/${orgSlug}/mcp/access`}>
       MCP access tokens →
     </Link>
   );
@@ -70,9 +71,9 @@ async function Connections({ params }: Pick<Props, "params">) {
           description="Register a remote MCP server for a project environment to discover its tools."
         />
       ) : (
-        <Card className="overflow-x-auto">
+        <Card className="overflow-x-auto" {...scrollRegion("MCP connections")}>
           <table className="w-full min-w-200 text-sm">
-            <thead className="border-b border-border text-left text-xs text-muted-foreground">
+            <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>
                 <th className="px-5 py-3 font-medium">Connection</th>
                 <th className="px-3 py-3 font-medium">Project · environment</th>

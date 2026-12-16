@@ -80,10 +80,7 @@ async function TicketView({ params }: Pick<Props, "params">) {
         description={
           <>
             {t.projectId ? (
-              <Link
-                className="text-primary hover:underline"
-                href={`/w/${orgSlug}/projects/${t.projectId}`}
-              >
+              <Link className="link" href={`/w/${orgSlug}/projects/${t.projectId}`}>
                 {t.projectCode} · {t.projectName}
               </Link>
             ) : (
@@ -93,12 +90,7 @@ async function TicketView({ params }: Pick<Props, "params">) {
             {webLink(t.externalUrl) ? (
               <>
                 {" "}
-                <a
-                  className="text-primary hover:underline"
-                  href={webLink(t.externalUrl)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
+                <a className="link" href={webLink(t.externalUrl)} target="_blank" rel="noreferrer">
                   {t.externalNumber ?? "open"}
                 </a>
               </>
@@ -361,7 +353,7 @@ async function TicketView({ params }: Pick<Props, "params">) {
                       <span>{a.title}</span>
                       {a.knowledgeDocumentId ? (
                         <Link
-                          className="text-primary hover:underline"
+                          className="link"
                           href={`/w/${orgSlug}/knowledge/documents/${a.knowledgeDocumentId}`}
                         >
                           Open in knowledge

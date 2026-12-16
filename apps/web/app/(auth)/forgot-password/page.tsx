@@ -13,12 +13,13 @@ export default function ForgotPasswordPage() {
       title="Reset your password"
       description="We will email you a link to choose a new password."
       footer={
-        <Link className="text-primary hover:underline" href="/login">
+        <Link className="link" href="/login">
           Back to sign in
         </Link>
       }
     >
       <ActionForm
+        wideSubmit
         action={requestPasswordReset}
         submitLabel="Send reset link"
         pendingLabel="Sending…"

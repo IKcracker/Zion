@@ -83,7 +83,7 @@ async function AgentView({ params }: Pick<Props, "params">) {
           </>
         }
         actions={
-          <Link className="text-sm text-primary hover:underline" href={`/w/${orgSlug}/agents`}>
+          <Link className="text-sm link" href={`/w/${orgSlug}/agents`}>
             ← Agents
           </Link>
         }

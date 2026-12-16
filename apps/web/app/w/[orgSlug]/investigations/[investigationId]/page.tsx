@@ -83,17 +83,11 @@ async function InvestigationView({ params }: Pick<Props, "params">) {
         description={
           <>
             {inv.ticketId ? (
-              <Link
-                className="text-primary hover:underline"
-                href={`/w/${orgSlug}/tickets/${inv.ticketId}`}
-              >
+              <Link className="link" href={`/w/${orgSlug}/tickets/${inv.ticketId}`}>
                 Ticket #{inv.ticketNumber}
               </Link>
             ) : (
-              <Link
-                className="text-primary hover:underline"
-                href={`/w/${orgSlug}/debugging?project=${inv.projectId}`}
-              >
+              <Link className="link" href={`/w/${orgSlug}/debugging?project=${inv.projectId}`}>
                 Debugging Centre
               </Link>
             )}{" "}
@@ -154,11 +148,7 @@ async function InvestigationView({ params }: Pick<Props, "params">) {
                   <span className="min-w-0 flex-1">
                     {f.description}{" "}
                     {f.evidenceLabels.map((l) => (
-                      <a
-                        key={l}
-                        href={`#${l}`}
-                        className="font-mono text-xs text-primary hover:underline"
-                      >
+                      <a key={l} href={`#${l}`} className="font-mono text-xs link">
                         [{l}]
                       </a>
                     ))}

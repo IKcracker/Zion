@@ -59,7 +59,7 @@ async function Collection({ params }: Pick<Props, "params">) {
         title={collection.name}
         description={
           <>
-            <Link className="text-primary hover:underline" href={`/w/${orgSlug}/knowledge`}>
+            <Link className="link" href={`/w/${orgSlug}/knowledge`}>
               Knowledge
             </Link>{" "}
             · {owner}

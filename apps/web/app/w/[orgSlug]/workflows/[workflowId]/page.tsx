@@ -68,7 +68,7 @@ async function WorkflowView({ params }: Pick<Props, "params">) {
           </>
         }
         actions={
-          <Link className="text-sm text-primary hover:underline" href={`/w/${orgSlug}/workflows`}>
+          <Link className="text-sm link" href={`/w/${orgSlug}/workflows`}>
             ← Workflows
           </Link>
         }

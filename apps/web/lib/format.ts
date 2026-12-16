@@ -346,3 +346,18 @@ export const WEEKDAYS = [
 export function webLink(url: string | null | undefined): string | undefined {
   return url && /^https?:\/\//i.test(url) ? url : undefined;
 }
+
+/** One audit entry as a sentence: "Project “Apollo” updated (status, health)". */
+export function describeAudit(entry: {
+  action: string;
+  targetType: string;
+  metadata: Record<string, unknown>;
+}): string {
+  const [table, op] = entry.action.split(".");
+  const name = typeof entry.metadata.name === "string" ? ` “${entry.metadata.name}”` : "";
+  const changed = Array.isArray(entry.metadata.changed)
+    ? ` (${(entry.metadata.changed as string[]).map(label).join(", ")})`
+    : "";
+  const verb = op === "insert" ? "created" : op === "update" ? "updated" : "deleted";
+  return `${label(table?.replace(/s$/, "") ?? entry.targetType)}${name} ${verb}${changed}`;
+}

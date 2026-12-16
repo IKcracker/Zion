@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
+import { PasswordInput } from "@/components/password-input";
 import { AuthCard } from "@/components/auth-card";
 import { safeNext } from "@/lib/env";
 import { signIn } from "../actions";
@@ -17,7 +18,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       footer={
         <>
           New here?{" "}
-          <Link className="text-primary hover:underline" href="/register">
+          <Link className="link" href="/register">
             Create an account
           </Link>
         </>
@@ -38,21 +39,15 @@ async function LoginForm({ searchParams }: Pick<PageProps<"/login">, "searchPara
       {params.error === "link" && (
         <Alert>That link is invalid or has expired. Request a new one.</Alert>
       )}
-      <ActionForm action={signIn} submitLabel="Sign in" pendingLabel="Signing in…">
+      <ActionForm action={signIn} submitLabel="Sign in" pendingLabel="Signing in…" wideSubmit>
         <input type="hidden" name="next" value={next} />
         <Field label="Email" htmlFor="email">
           <Input id="email" name="email" type="email" autoComplete="email" required />
         </Field>
         <Field label="Password" htmlFor="password">
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
+          <PasswordInput id="password" name="password" autoComplete="current-password" required />
         </Field>
-        <Link href="/forgot-password" className="text-sm text-primary hover:underline">
+        <Link href="/forgot-password" className="text-sm link">
           Forgot your password?
         </Link>
       </ActionForm>

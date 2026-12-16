@@ -20,7 +20,7 @@ import { getWorkspace } from "@/lib/data";
 import { AUTOMATION_STATUS_TONE, formatDateTime, label, RUN_TONE } from "@/lib/format";
 import type { Agent, AgentTemplate, AutomationSummary, Project } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Agents" };
+export const metadata: Metadata = { title: "AI agents" };
 
 type Props = PageProps<"/w/[orgSlug]/agents">;
 
@@ -28,7 +28,7 @@ export default function AgentsPage({ params }: Props) {
   return (
     <div className="grid gap-6">
       <PageHeader
-        title="Agents"
+        title="AI agents"
         description="AI agents act as the person who published them, with only the tools and knowledge you grant, inside fixed limits. Changes that need approval wait for someone else."
         actions={
           <Suspense fallback={null}>
@@ -46,7 +46,7 @@ export default function AgentsPage({ params }: Props) {
 async function RunsLink({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   return (
-    <Link className="text-sm text-primary hover:underline" href={`/w/${orgSlug}/agent-runs`}>
+    <Link className="text-sm link" href={`/w/${orgSlug}/agent-runs`}>
       All agent runs →
     </Link>
   );

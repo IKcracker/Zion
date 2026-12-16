@@ -77,16 +77,13 @@ async function RunView({ params }: Pick<Props, "params">) {
           <div className="flex items-center gap-3">
             {run.workflowRunId && (
               <Link
-                className="text-sm text-primary hover:underline"
+                className="text-sm link"
                 href={`/w/${orgSlug}/workflow-runs/${run.workflowRunId}`}
               >
                 Workflow run
               </Link>
             )}
-            <Link
-              className="text-sm text-primary hover:underline"
-              href={`/w/${orgSlug}/agents/${run.agentId}`}
-            >
+            <Link className="text-sm link" href={`/w/${orgSlug}/agents/${run.agentId}`}>
               Agent
             </Link>
             {permissions.canCancel && (
