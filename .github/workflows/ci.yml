@@ -24,7 +24,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The version the project is developed and deployed on (.nvmrc).
+          node-version-file: .nvmrc
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -40,3 +41,26 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+      # Known vulnerabilities in what ships (production dependencies only).
+      - run: pnpm audit --prod
+
+  images:
+    name: Container images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      # Builds only: nothing is pushed or deployed from CI.
+      - name: Build the service images
+        run: |
+          for target in api gateway worker; do
+            docker buildx build --target "$target" --tag "zion-$target:ci" --load .
+          done
+      - name: Build the web image
+        run: |
+          docker buildx build --target web --tag zion-web:ci --load \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-placeholder \
+            --build-arg NEXT_PUBLIC_SITE_URL=https://example.com .

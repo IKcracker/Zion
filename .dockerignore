@@ -1,0 +1,19 @@
+# Never in an image: secrets, local state and anything the build recreates.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+.git
+.github
+.turbo
+**/.turbo
+node_modules
+**/node_modules
+**/.next
+**/dist
+coverage
+eval-reports
+supabase/.temp
+supabase/.branches
+*.log
