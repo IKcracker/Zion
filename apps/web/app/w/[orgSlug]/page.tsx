@@ -2,14 +2,15 @@ import { isAdminRole } from "@zion/auth/permissions";
 import { Card, CardContent, CardHeader, CardTitle } from "@zion/ui/components/card";
 import { EmptyState, Skeleton } from "@zion/ui/components/states";
 import { StatusBadge } from "@zion/ui/components/status-badge";
+import { cn } from "@zion/ui/lib/utils";
 import type { Metadata } from "next";
 import { Check, Circle } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ListSkeleton } from "@/components/page";
 import { apiGet, qs } from "@/lib/api";
-import { getWorkspace } from "@/lib/data";
-import { HEALTH_TONE, label, ROLE_LABEL, statusTone } from "@/lib/format";
+import { getAttention, getWorkspace } from "@/lib/data";
+import { HEALTH_TONE, healthLabel, label, ROLE_LABEL, statusTone } from "@/lib/format";
 import type { Client, Member, Onboarding, Project } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -38,15 +39,57 @@ async function Dashboard({ params }: Pick<PageProps<"/w/[orgSlug]">, "params">) 
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
   const scope = qs({ organisationId: org.id });
-  const [clients, projects, members, onboarding] = await Promise.all([
+  const [clients, projects, members, onboarding, attention] = await Promise.all([
     apiGet<Client[]>(`/clients${scope}`),
     apiGet<Project[]>(`/projects${scope}`),
     apiGet<Member[]>(`/organisations/${org.id}/members`),
     apiGet<Onboarding>(`/organisations/${org.id}/onboarding`),
+    getAttention(org.id).catch(() => null),
   ]);
   const active = projects.filter((p) => !["archived", "cancelled", "completed"].includes(p.status));
   const atRisk = projects.filter((p) => p.health === "at_risk" || p.health === "off_track");
   const base = `/w/${org.slug}`;
+
+  // What is waiting for someone, first: this is what people open the dashboard to find out.
+  const waiting = attention
+    ? [
+        {
+          label: "Approvals waiting",
+          value:
+            attention.toolApprovals +
+            attention.workflowApprovals +
+            attention.replyApprovals +
+            attention.codeProposals,
+          note: "Tool calls, replies, code changes and workflow steps",
+          href: `${base}/approvals`,
+          urgent: true,
+        },
+        {
+          label: "Open tickets",
+          value: attention.openTickets,
+          note:
+            attention.ticketsAwaitingReview > 0
+              ? `${attention.ticketsAwaitingReview} awaiting review`
+              : "None awaiting review",
+          href: `${base}/tickets`,
+          urgent: attention.ticketsAwaitingReview > 0,
+        },
+        {
+          label: "Investigations running",
+          value: attention.runningInvestigations,
+          note: "Queued or gathering evidence",
+          href: `${base}/debugging`,
+          urgent: false,
+        },
+        {
+          label: "Unread notifications",
+          value: attention.unreadNotifications,
+          note: "Failed runs, approvals and mentions",
+          href: `${base}/notifications`,
+          urgent: true,
+        },
+      ]
+    : [];
 
   const stats = [
     { label: "Clients", value: clients.length, href: `${base}/clients` },
@@ -65,6 +108,26 @@ async function Dashboard({ params }: Pick<PageProps<"/w/[orgSlug]">, "params">) 
       </div>
       {onboarding.completed < onboarding.total && (
         <OnboardingCard onboarding={onboarding} base={base} />
+      )}
+      {waiting.length > 0 && (
+        <section aria-label="Needs attention" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {waiting.map((item) => (
+            <Link key={item.label} href={item.href}>
+              <Card
+                className={cn(
+                  "h-full transition-colors hover:border-primary/40",
+                  item.urgent && item.value > 0 && "border-warning/50",
+                )}
+              >
+                <CardHeader>
+                  <CardTitle className="font-normal text-muted-foreground">{item.label}</CardTitle>
+                  <p className="text-2xl font-semibold tabular-nums">{item.value}</p>
+                  <p className="text-xs text-muted-foreground">{item.note}</p>
+                </CardHeader>
+              </Card>
+            </Link>
+          ))}
+        </section>
       )}
       <div className="grid gap-4 sm:grid-cols-3">
         {stats.map((stat) => (
@@ -135,7 +198,9 @@ function ProjectList({ base, projects }: { base: string; projects: Project[] }) 
           </Link>
           <div className="flex gap-2">
             <StatusBadge tone={statusTone(project.status)}>{label(project.status)}</StatusBadge>
-            <StatusBadge tone={HEALTH_TONE[project.health]}>{label(project.health)}</StatusBadge>
+            <StatusBadge tone={HEALTH_TONE[project.health]}>
+              {healthLabel(project.health)}
+            </StatusBadge>
           </div>
         </li>
       ))}

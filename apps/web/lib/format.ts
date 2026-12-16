@@ -21,6 +21,10 @@ export const HEALTH_TONE: Record<string, Tone> = {
   unknown: "neutral",
 };
 
+/** "Unknown" alone reads like an error; say what is unknown. */
+export const healthLabel = (health: string) =>
+  health === "unknown" ? "Health not set" : label(health);
+
 export function statusTone(status: string): Tone {
   if (["active", "live", "completed", "ongoing_support"].includes(status)) return "success";
   if (["on_hold", "inactive", "uat", "internal_testing"].includes(status)) return "warning";

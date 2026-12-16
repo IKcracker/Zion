@@ -28,7 +28,7 @@ import { ProjectFields } from "@/components/project-fields";
 import { getAiModels } from "@/lib/ai";
 import { apiGet } from "@/lib/api";
 import { getWorkspace, orNotFound } from "@/lib/data";
-import { formatDate, HEALTH_TONE, label, statusTone } from "@/lib/format";
+import { formatDate, HEALTH_TONE, healthLabel, label, statusTone } from "@/lib/format";
 import type { AssignedMember, Environment, Member, ProjectDetail } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Project" };
@@ -83,8 +83,11 @@ async function ProjectView({ params }: Pick<Props, "params">) {
             <Link href={`${base}/clients/${project.client.id}`} className="hover:underline">
               {project.client.name}
             </Link>
-            {project.type && ` · ${project.type}`} · {formatDate(project.startDate)} →{" "}
-            {formatDate(project.targetDate)}
+            {project.type && ` · ${project.type}`}
+            {(project.startDate || project.targetDate) &&
+              ` · ${project.startDate ? formatDate(project.startDate) : "No start date"} → ${
+                project.targetDate ? formatDate(project.targetDate) : "no target date"
+              }`}
           </>
         }
         actions={
@@ -99,7 +102,9 @@ async function ProjectView({ params }: Pick<Props, "params">) {
               AI workspace →
             </Link>
             <StatusBadge tone={statusTone(project.status)}>{label(project.status)}</StatusBadge>
-            <StatusBadge tone={HEALTH_TONE[project.health]}>{label(project.health)}</StatusBadge>
+            <StatusBadge tone={HEALTH_TONE[project.health]}>
+              {healthLabel(project.health)}
+            </StatusBadge>
           </div>
         }
       />

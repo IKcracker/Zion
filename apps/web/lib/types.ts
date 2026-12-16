@@ -1179,6 +1179,18 @@ export interface DataExport {
   completedAt: string | null;
 }
 
+/** What is waiting for a person, counted over the records the caller can see. */
+export interface Attention {
+  unreadNotifications: number;
+  toolApprovals: number;
+  workflowApprovals: number;
+  replyApprovals: number;
+  codeProposals: number;
+  openTickets: number;
+  ticketsAwaitingReview: number;
+  runningInvestigations: number;
+}
+
 export interface Onboarding {
   steps: { key: string; title: string; done: boolean; href: string }[];
   completed: number;

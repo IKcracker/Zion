@@ -2,7 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ApiError, apiGet } from "./api";
-import type { Me, Organisation } from "./types";
+import type { Attention, Me, Organisation } from "./types";
 
 export const getMe = cache(() => apiGet<Me>("/me"));
 
@@ -13,6 +13,11 @@ export const getWorkspace = cache(async (slug: string): Promise<Organisation> =>
   if (!summary) notFound();
   return apiGet<Organisation & { role: Organisation["role"] }>(`/organisations/${summary.id}`);
 });
+
+/** Counts of what waits for a person; shared by the navigation badges and the dashboard. */
+export const getAttention = cache((organisationId: string) =>
+  apiGet<Attention>(`/organisations/${organisationId}/attention`),
+);
 
 /** Maps API 404s to the not-found UI; other errors propagate to the nearest error boundary. */
 export async function orNotFound<T>(promise: Promise<T>): Promise<T> {

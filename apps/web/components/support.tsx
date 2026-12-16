@@ -50,8 +50,10 @@ export function DraftCard({
           {draft.authorKind === "ai" ? "Drafted by AI" : "Written by a person"} · version{" "}
           {draft.version} ·{" "}
           {draft.delivery === "external" && externalChannel
-            ? `sent through ${externalChannel}`
-            : "sent by a person"}
+            ? `${draft.status === "sent" ? "sent" : "to be sent"} through ${externalChannel}`
+            : draft.status === "sent"
+              ? "sent by a person"
+              : "a person sends it once approved"}
         </span>
         <StatusBadge tone={DRAFT_TONE[draft.status]}>{label(draft.status)}</StatusBadge>
       </div>

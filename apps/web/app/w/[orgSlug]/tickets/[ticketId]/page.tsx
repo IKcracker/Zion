@@ -285,7 +285,14 @@ async function TicketView({ params }: Pick<Props, "params">) {
                   submitLabel="Add comment"
                   resetOnSuccess
                 >
-                  <Textarea name="body" rows={3} maxLength={20000} required aria-label="Comment" />
+                  <Textarea
+                    name="body"
+                    rows={3}
+                    maxLength={20000}
+                    required
+                    aria-label="Comment"
+                    placeholder="Add a note for the team, or paste a message from the customer…"
+                  />
                   <Select
                     name="kind"
                     defaultValue="internal"

@@ -489,7 +489,7 @@ export function Chat({
               value={draft}
               rows={Math.min(8, Math.max(1, draft.split("\n").length))}
               maxLength={50_000}
-              placeholder={`Message ${conversation.modelName}…`}
+              placeholder="Ask a question…"
               className="min-h-9 flex-1 resize-none"
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {

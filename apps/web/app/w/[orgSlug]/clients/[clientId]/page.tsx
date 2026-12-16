@@ -14,7 +14,7 @@ import { Disclosure, ListSkeleton, PageHeader } from "@/components/page";
 import { ProjectFields } from "@/components/project-fields";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace, orNotFound } from "@/lib/data";
-import { HEALTH_TONE, label, statusTone } from "@/lib/format";
+import { HEALTH_TONE, healthLabel, label, statusTone } from "@/lib/format";
 import type { AssignedMember, Client, Member, Project } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Client" };
@@ -83,7 +83,7 @@ async function ClientDetail({ params }: Pick<Props, "params">) {
                         {label(project.status)}
                       </StatusBadge>
                       <StatusBadge tone={HEALTH_TONE[project.health]}>
-                        {label(project.health)}
+                        {healthLabel(project.health)}
                       </StatusBadge>
                     </span>
                   </Link>

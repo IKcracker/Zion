@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { ListSkeleton, PageHeader } from "@/components/page";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
-import { formatDate, HEALTH_TONE, label, statusTone } from "@/lib/format";
+import { formatDate, HEALTH_TONE, healthLabel, label, statusTone } from "@/lib/format";
 import type { Project } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Projects" };
@@ -73,7 +73,7 @@ async function Projects({ params }: Pick<PageProps<"/w/[orgSlug]/projects">, "pa
               </td>
               <td className="px-3 py-3">
                 <StatusBadge tone={HEALTH_TONE[project.health]}>
-                  {label(project.health)}
+                  {healthLabel(project.health)}
                 </StatusBadge>
               </td>
               <td className="px-5 py-3 text-muted-foreground">{formatDate(project.targetDate)}</td>
