@@ -1,10 +1,30 @@
 import type { NextConfig } from "next";
 
 /**
- * Security headers for every response (ZION-111). No Content-Security-Policy yet: Next injects
- * inline scripts, and a nonce-based policy needs per-request rendering; tracked in SECURITY.md.
+ * Content-Security-Policy (ZION-119, D-071). Cache Components serve prerendered shells, which a
+ * per-request nonce cannot reach, so inline scripts stay allowed ('unsafe-inline'); everything
+ * else is locked to this origin: no outside scripts, frames, plugins, base-URI changes or form
+ * targets (except the payment provider's hosted checkout), and the browser only talks to Zion.
+ * Development adds 'unsafe-eval' for React's debugging.
  */
+const isDev = process.env.NODE_ENV === "development";
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://checkout.paystack.com",
+  "frame-ancestors 'none'",
+  ...(isDev ? [] : ["upgrade-insecure-requests"]),
+].join("; ");
+
+/** Security headers for every response (ZION-111, ZION-119). */
 const SECURITY_HEADERS = [
+  { key: "Content-Security-Policy", value: CSP },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
