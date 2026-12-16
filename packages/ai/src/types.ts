@@ -38,6 +38,11 @@ export interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /**
+   * Structured-output tools only: the arguments the simulated provider submits (development and
+   * tests). Real adapters never send this field.
+   */
+  simulatedArguments?: unknown;
 }
 
 /** One item of a conversation turn, in order. Tool results are untrusted data. */

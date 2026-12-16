@@ -93,8 +93,20 @@ export class SimulatedProvider implements AIProvider {
 
     let reply: string;
     const calls: Part[] = [];
-    const toolMatch = /\/tool\s+(\S+)\s*(\{[\s\S]*\})?/.exec(userText);
-    if (results.length > 0) {
+    const toolMatch = /\/tool\s+(\S+)\s*(\{[\s\S]*?\})?(?=\s|$)/.exec(userText);
+    // Structured output (investigations, classification): submit once any requested tool ran.
+    const submit = request.tools.find((t) => t.simulatedArguments !== undefined);
+    const submitted = results.filter((r) => r.name === submit?.name);
+    if (submit && (results.length > 0 || !toolMatch)) {
+      const malformed = userText.includes("/malformed") && submitted.length === 0;
+      reply = malformed ? "Submitting." : "Submitting the result.";
+      calls.push({
+        type: "tool_call",
+        id: `sim_${messages.length}_${submitted.length}_${submit.name}`,
+        name: submit.name,
+        arguments: malformed ? { summary: 42 } : submit.simulatedArguments,
+      });
+    } else if (results.length > 0) {
       reply = results
         .map(
           (r) =>

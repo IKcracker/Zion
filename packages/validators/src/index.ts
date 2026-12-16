@@ -553,3 +553,172 @@ export const updateDecisionSchema = z
     supersededById: optionalId,
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+
+// ───────────────────────────── Phase 5: support and debugging ─────────────────────────────
+
+export const TICKET_STATUSES = [
+  "open",
+  "investigating",
+  "awaiting_review",
+  "awaiting_customer",
+  "in_progress",
+  "resolved",
+  "closed",
+] as const;
+export const TICKET_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+export const TICKET_CATEGORIES = [
+  "uncategorised",
+  "bug",
+  "incident",
+  "question",
+  "configuration",
+  "integration",
+  "performance",
+  "security",
+  "data",
+  "feature_request",
+  "other",
+] as const;
+export const INTEGRATION_KINDS = ["webhook", "zoho_desk", "github"] as const;
+export const ROUTE_FIELDS = ["any", "email_domain", "department", "label", "project_code"] as const;
+
+export const createTicketSchema = z.object({
+  subject: z.string().trim().min(1, "Enter a subject").max(300),
+  description: trimmed(50_000).default(""),
+  priority: z.enum(TICKET_PRIORITIES).default("medium"),
+  category: z.enum(TICKET_CATEGORIES).default("uncategorised"),
+  environmentId: optionalId,
+  reporterName: optionalText(200),
+  reporterEmail: optionalEmail,
+  investigate: z.boolean().default(false),
+});
+
+export const updateTicketSchema = z
+  .object({
+    subject: z.string().trim().min(1).max(300).optional(),
+    description: trimmed(50_000).optional(),
+    priority: z.enum(TICKET_PRIORITIES).optional(),
+    category: z.enum(TICKET_CATEGORIES).optional(),
+    status: z.enum(TICKET_STATUSES).optional(),
+    assignedTo: optionalId,
+    environmentId: optionalId,
+    projectId: idSchema.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+
+export const listTicketsQuery = z.object({
+  organisationId: idSchema,
+  projectId: idSchema.optional(),
+  status: z.enum(TICKET_STATUSES).optional(),
+  triage: z.enum(["true", "false"]).optional(),
+});
+
+export const ticketCommentSchema = z.object({
+  body: z.string().trim().min(1, "Write something").max(20_000),
+  kind: z.enum(["internal", "customer"]).default("internal"),
+});
+
+const debugText = trimmed(50_000).optional();
+export const investigationInputsSchema = z.object({
+  error: debugText,
+  stackTrace: debugText,
+  code: debugText,
+  payload: debugText,
+  logs: debugText,
+  repositoryPath: trimmed(500).optional(),
+  repositoryRef: trimmed(200).optional(),
+});
+
+export const startInvestigationSchema = z.object({
+  environmentId: optionalId,
+  modelId: optionalId,
+});
+
+export const createDebugInvestigationSchema = z
+  .object({
+    title: z.string().trim().min(1, "Describe the problem").max(300),
+    environmentId: optionalId,
+    modelId: optionalId,
+    inputs: investigationInputsSchema,
+  })
+  .refine(
+    (v) => Object.values(v.inputs).some((x) => typeof x === "string" && x.trim() !== ""),
+    "Add at least one input: an error, stack trace, code, payload, logs or a repository file.",
+  );
+
+export const evidenceNoteSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  content: z.string().trim().min(1).max(20_000),
+});
+
+export const createDraftSchema = z.object({
+  body: z.string().trim().min(1, "Write the reply").max(20_000),
+  delivery: z.enum(["external", "manual"]).optional(),
+});
+export const updateDraftSchema = z
+  .object({
+    body: z.string().trim().min(1).max(20_000).optional(),
+    delivery: z.enum(["external", "manual"]).optional(),
+  })
+  .refine((v) => v.body !== undefined || v.delivery !== undefined, "Nothing to update.");
+
+export const decisionNoteSchema = z.object({ note: trimmed(1000).optional() });
+
+export const updateProposalSchema = z
+  .object({
+    filePath: optionalText(500),
+    originalCode: z.string().max(50_000).optional(),
+    proposedCode: z.string().min(1).max(50_000).optional(),
+    explanation: trimmed(4000).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+
+export const updateArticleSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    body: z.string().trim().min(1).max(50_000).optional(),
+  })
+  .refine((v) => v.title !== undefined || v.body !== undefined, "Nothing to update.");
+
+export const createIntegrationSchema = z.object({
+  organisationId: idSchema,
+  kind: z.enum(INTEGRATION_KINDS),
+  name: z.string().trim().min(1, "Enter a name").max(120),
+  clientId: optionalId,
+  projectId: optionalId,
+  config: z.record(z.string(), z.unknown()).default({}),
+  autoInvestigate: z.boolean().default(false),
+  runAs: optionalId,
+});
+
+export const updateIntegrationSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    status: z.enum(["draft", "active", "disabled"]).optional(),
+    clientId: optionalId,
+    config: z.record(z.string(), z.unknown()).optional(),
+    autoInvestigate: z.boolean().optional(),
+    runAs: optionalId,
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to update.");
+
+export const integrationCredentialSchema = z.object({
+  credential: z.record(z.string(), z.string().max(500)),
+});
+
+export const integrationRoutesSchema = z.object({
+  routes: z
+    .array(
+      z
+        .object({
+          matchField: z.enum(ROUTE_FIELDS),
+          matchValue: trimmed(200).default(""),
+          projectId: idSchema,
+          environmentId: optionalId,
+        })
+        .refine((r) => (r.matchField === "any") === (r.matchValue === ""), {
+          message: "A catch-all rule has no value; every other rule needs one.",
+        }),
+    )
+    .max(50),
+});
