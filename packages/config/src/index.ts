@@ -34,6 +34,10 @@ export const optionalUrl = z.preprocess(
 export const baseServerEnvSchema = z.object({
   NODE_ENV: nodeEnvSchema,
   LOG_LEVEL: logLevelSchema,
+  /** Bearer token for GET /metrics on each service. Unset: there is no metrics route. */
+  METRICS_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(24).optional()),
+  /** Proxies in front of the service (0 locally). Decides which address counts as the client. */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 });
 
 export class EnvValidationError extends Error {

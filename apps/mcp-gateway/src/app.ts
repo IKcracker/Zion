@@ -128,6 +128,8 @@ export async function buildGateway(env: GatewayEnv, options: BuildGatewayOptions
     version: GATEWAY_VERSION,
     logLevel: env.LOG_LEVEL,
     logging: options.logging,
+    trustProxyHops: env.TRUST_PROXY_HOPS,
+    metrics: { token: env.METRICS_TOKEN },
     healthChecks: { database: pool ? postgresCheck(pool) : db ? () => db.ping() : null },
   });
   app.addHook("onClose", async () => {

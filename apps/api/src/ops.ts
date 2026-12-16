@@ -2,8 +2,15 @@
  * Operator CLI for the private beta (ZION-113, D-065): `pnpm --filter @zion/api ops <command>`.
  * Uses DATABASE_URL with the service role from a trusted shell; nothing here is reachable over HTTP.
  */
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createPool, createPrivilegedDatabase } from "@zion/database";
+import { createRedis } from "@zion/queue";
 import {
+  checkConfiguration,
+  checkDatabase,
+  checkRedis,
+  formatPreflight,
   grantPlan,
   inviteToBeta,
   listFeedback,
@@ -20,7 +27,50 @@ const USAGE = `Usage: pnpm --filter @zion/api ops <command>
   plan:grant <org-slug> <plan> [--until YYYY-MM-DD] [limit=value ...]
                                              grant a plan by agreement, e.g. clients=40 agents=unlimited
   feedback:list [--days 14]                  recent feedback
-  pilot:metrics [--days 14]                  adoption and activity across organisations`;
+  pilot:metrics [--days 14]                  adoption and activity across organisations
+  preflight [--target staging|production]    check configuration, database and Redis before a
+                                             deployment takes traffic; exits 1 when not ready`;
+
+/** Reads only; run it with the environment the services will start with. */
+async function preflight(target: "staging" | "production") {
+  const findings = checkConfiguration(process.env, target);
+  const migrations = readdirSync(
+    fileURLToPath(new URL("../../../supabase/migrations", import.meta.url)),
+  ).filter((f) => f.endsWith(".sql"));
+  if (process.env.DATABASE_URL) {
+    const pool = createPool(process.env.DATABASE_URL, { max: 1 });
+    try {
+      findings.push(...(await checkDatabase(createPrivilegedDatabase(pool), migrations)));
+    } finally {
+      await pool.end();
+    }
+  }
+  if (process.env.REDIS_URL) {
+    const redis = createRedis(process.env.REDIS_URL);
+    redis.on("error", () => {});
+    try {
+      findings.push(
+        ...(await Promise.race([
+          checkRedis(redis),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("Redis did not answer within 5 seconds")), 5000),
+          ),
+        ]).catch((error: Error) => [
+          {
+            area: "redis" as const,
+            check: "connection",
+            status: "fail" as const,
+            detail: error.message,
+          },
+        ])),
+      );
+    } finally {
+      redis.disconnect();
+    }
+  }
+  process.stdout.write(`${formatPreflight(findings)}\n`);
+  if (findings.some((f) => f.status === "fail")) process.exitCode = 1;
+}
 
 function option(args: string[], name: string) {
   const at = args.indexOf(name);
@@ -35,6 +85,13 @@ async function main() {
   if (!command || command === "help" || command === "--help") {
     process.stdout.write(`${USAGE}
 `);
+    return;
+  }
+  if (command === "preflight") {
+    const target = option(args, "--target") ?? "production";
+    if (target !== "staging" && target !== "production")
+      throw new OpsError("preflight --target staging|production");
+    await preflight(target);
     return;
   }
   if (!process.env.DATABASE_URL) throw new OpsError("DATABASE_URL is not set.");

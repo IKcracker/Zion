@@ -21,6 +21,7 @@ describe("parseEnv", () => {
     expect(env).toEqual({
       NODE_ENV: "development",
       LOG_LEVEL: "info",
+      TRUST_PROXY_HOPS: 0,
       PORT: 4100,
       ORIGINS: ["http://localhost:3000"],
       DATABASE_URL: undefined,

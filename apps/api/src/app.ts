@@ -10,11 +10,21 @@ import {
   type PrivilegedDatabase,
   type ScopedDatabase,
 } from "@zion/database";
-import { createRateLimiter, createServer, HttpError, ok, unauthenticated } from "@zion/http";
+import {
+  createRateLimiter,
+  createServer,
+  createSharedRateLimiter,
+  HttpError,
+  ok,
+  redisCounterStore,
+  unauthenticated,
+  type RateLimiter,
+} from "@zion/http";
 import { mcpRuntime } from "@zion/mcp/env";
 import { OPERATIONS_JOB_QUEUE } from "@zion/operations";
 import { createQueue, createRedis, redisCheck } from "@zion/queue";
 import { SUPPORT_JOB_ATTEMPTS, SUPPORT_JOB_QUEUE } from "@zion/support";
+import type { FastifyReply } from "fastify";
 import type { ApiEnv } from "./env";
 import type { ApiDeps } from "./lib/context";
 import { mapDatabaseError } from "./lib/db-errors";
@@ -88,6 +98,8 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
     logging: options.logging,
     corsOrigins: env.CORS_ORIGINS,
     mapError: mapDatabaseError,
+    trustProxyHops: env.TRUST_PROXY_HOPS,
+    metrics: { token: env.METRICS_TOKEN },
     healthChecks: {
       database: pool ? postgresCheck(pool) : db ? () => db.ping() : null,
       redis: redis ? redisCheck(redis) : null,
@@ -165,11 +177,36 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
   const billing = options.billing ?? billingRuntime(env);
   const privileged = options.privileged ?? (pool ? createPrivilegedDatabase(pool) : null);
   const runtime = { ...mcpRuntime(env), ...options.mcp };
-  // Per-person request limit (ZION-111); public routes rely on edge limits (LAUNCH_RUNBOOK).
-  const limiter =
-    env.API_RATE_LIMIT_PER_MINUTE > 0
-      ? createRateLimiter({ limit: env.API_RATE_LIMIT_PER_MINUTE })
-      : null;
+  // Request limits (ZION-111, ZION-122): per signed-in person, and per client address on routes
+  // without a session. Shared through Redis when there is one; edge limits are still the first line.
+  const store = redis ? redisCounterStore(redis) : null;
+  let lastFallbackLog = 0;
+  const limiterFor = (scope: string, limit: number): RateLimiter | null =>
+    limit <= 0
+      ? null
+      : store
+        ? createSharedRateLimiter({
+            limit,
+            store,
+            scope,
+            onFallback(error) {
+              if (Date.now() - lastFallbackLog < 60_000) return;
+              lastFallbackLog = Date.now();
+              app.log.warn({ err: error }, "rate limit store unavailable; counting per instance");
+            },
+          })
+        : createRateLimiter({ limit });
+  const limiter = limiterFor("user", env.API_RATE_LIMIT_PER_MINUTE);
+  const publicLimiter = limiterFor("ip", env.API_PUBLIC_RATE_LIMIT_PER_MINUTE);
+  const enforce = async (which: RateLimiter | null, key: string, reply: FastifyReply) => {
+    const limit = await which?.hit(key);
+    if (limit && !limit.allowed) {
+      reply.header("retry-after", String(limit.retryAfterSeconds));
+      throw new HttpError(429, "RATE_LIMITED", "Too many requests. Try again shortly.", {
+        retryable: true,
+      });
+    }
+  };
 
   app.addHook("onClose", async () => {
     await ingestionQueue?.close();
@@ -188,15 +225,21 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
         ok(request, { name: "zion-api", apiVersion: "v1", version: API_VERSION }),
       );
 
-      // Ticket webhooks authenticate by signature, not by a session (D-043).
-      await v1.register(async (hooks) => {
-        await webhookRoutes(hooks, { privileged, vault: runtime.vault, support });
+      // Routes without a session are limited by client address before any work is done.
+      await v1.register(async (open) => {
+        open.addHook("onRequest", async (request, reply) => {
+          await enforce(publicLimiter, request.ip, reply);
+        });
+        // Ticket webhooks authenticate by signature, not by a session (D-043).
+        await open.register(async (hooks) => {
+          await webhookRoutes(hooks, { privileged, vault: runtime.vault, support });
+        });
+        // Payment provider webhooks (signature) and public plan and sign-up information.
+        await open.register(async (hooks) => {
+          await billingWebhookRoutes(hooks, { privileged, billing });
+        });
+        await publicRoutes(open, { privileged, billing });
       });
-      // Payment provider webhooks (signature) and public plan and sign-up information.
-      await v1.register(async (hooks) => {
-        await billingWebhookRoutes(hooks, { privileged, billing });
-      });
-      await publicRoutes(v1, { privileged, billing });
 
       // Everything else under /api/v1 requires a verified Supabase access token.
       await v1.register(async (secured) => {
@@ -212,13 +255,7 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
             if (error instanceof TokenError) throw unauthenticated("Invalid or expired session.");
             throw error;
           }
-          const limit = limiter?.hit(request.caller.userId);
-          if (limit && !limit.allowed) {
-            reply.header("retry-after", String(limit.retryAfterSeconds));
-            throw new HttpError(429, "RATE_LIMITED", "Too many requests. Try again shortly.", {
-              retryable: true,
-            });
-          }
+          await enforce(limiter, request.caller.userId, reply);
         });
         const scopedDb = db ?? unconfiguredDb;
         const deps: ApiDeps = {

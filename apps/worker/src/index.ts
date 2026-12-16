@@ -107,6 +107,38 @@ const health = await createServer({
   version: "0.8.0",
   logLevel: env.LOG_LEVEL,
   healthChecks: { redis: redisCheck(connection), database: pool ? postgresCheck(pool) : null },
+  metrics: {
+    token: env.METRICS_TOKEN,
+    // Queue depth by state: the numbers to alert on (waiting growing, failed above zero).
+    async gauges() {
+      const queues = [
+        ingestionQueue,
+        investigationQueue,
+        syncQueue,
+        agentQueue,
+        workflowQueue,
+        reportQueue,
+        billingQueue,
+        maintenanceQueue,
+        healthQueue,
+      ].filter((q) => q !== undefined);
+      const counts = await Promise.all(
+        queues.map(async (q) => ({
+          queue: q.name,
+          counts: await q.getJobCounts("waiting", "active", "delayed", "failed"),
+        })),
+      );
+      return [
+        {
+          name: "zion_queue_jobs",
+          help: "Jobs in each queue by state.",
+          samples: counts.flatMap(({ queue, counts: c }) =>
+            Object.entries(c).map(([state, value]) => ({ labels: { queue, state }, value })),
+          ),
+        },
+      ];
+    },
+  },
 });
 
 /** Connection errors repeat on every reconnect attempt; log each distinct error once per minute. */

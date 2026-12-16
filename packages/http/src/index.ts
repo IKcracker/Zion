@@ -6,8 +6,10 @@ import type { ApiErrorBody, ApiSuccess, ErrorCode, HealthReport } from "@zion/ty
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyRequest } from "fastify";
 import { ZodError } from "zod";
 import { HttpError } from "./errors";
+import { bearerMatches, createMetrics, type Gauge } from "./metrics";
 
 export * from "./errors";
+export * from "./metrics";
 export * from "./rate-limit";
 
 /** Returns nothing when healthy; throws when not. `null` means "dependency not configured". */
@@ -25,6 +27,17 @@ export interface CreateServerOptions {
   bodyLimitBytes?: number;
   /** Translate domain errors (e.g. database errors) into HttpErrors before default handling. */
   mapError?: (error: unknown) => HttpError | undefined;
+  /**
+   * Proxies in front of the service (load balancer, CDN). With 0 the socket address is the
+   * client; with N the client is taken from X-Forwarded-For, N hops back. Getting this wrong
+   * either lumps every client into one address or lets a client pick its own.
+   */
+  trustProxyHops?: number;
+  /**
+   * Serves GET /metrics (Prometheus text) to callers presenting this bearer token. Without a
+   * token there is no metrics route.
+   */
+  metrics?: { token?: string; gauges?: () => Promise<Gauge[]> | Gauge[] };
 }
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_.-]{1,128}$/;
@@ -86,12 +99,15 @@ async function runCheck(check: () => Promise<void>, timeoutMs: number) {
  * request correlation IDs, security headers, standard envelopes and health endpoints.
  */
 export async function createServer(options: CreateServerOptions): Promise<FastifyInstance> {
+  const hops = options.trustProxyHops ?? 0;
   const app = Fastify({
     logger:
       options.logging === false
         ? false
         : loggerOptions({ service: options.service, level: options.logLevel ?? "info" }),
     bodyLimit: options.bodyLimitBytes ?? 1024 * 1024,
+    // Trust exactly the configured number of proxy hops, counted from this server outwards.
+    trustProxy: hops > 0 ? (_address: string, hop: number) => hop < hops : false,
     genReqId: (req) => {
       const incoming = req.headers["x-request-id"];
       return typeof incoming === "string" && REQUEST_ID_PATTERN.test(incoming)
@@ -143,6 +159,27 @@ export async function createServer(options: CreateServerOptions): Promise<Fastif
       .code(500)
       .send(errorBody(request, "INTERNAL_ERROR", "An unexpected error occurred.", true));
   });
+
+  const metricsToken = options.metrics?.token;
+  if (metricsToken) {
+    const metrics = createMetrics(options.service);
+    app.addHook("onResponse", async (request, reply) => {
+      // The route pattern, never the URL: ids in paths would make one series per record.
+      const route = request.routeOptions?.url ?? "unmatched";
+      if (route === "/metrics") return;
+      metrics.observe(request.method, route, reply.statusCode, reply.elapsedTime / 1000);
+    });
+    app.addHook("onClose", async () => metrics.close());
+    app.get("/metrics", { logLevel: "warn" }, async (request, reply) => {
+      if (!bearerMatches(request.headers.authorization, metricsToken)) {
+        return reply.code(404).send(errorBody(request, "NOT_FOUND", "Route not found."));
+      }
+      const gauges = (await options.metrics?.gauges?.()) ?? [];
+      return reply
+        .header("content-type", "text/plain; version=0.0.4; charset=utf-8")
+        .send(metrics.render(gauges));
+    });
+  }
 
   // Liveness: the process is up and serving.
   app.get("/health", async (request) =>
