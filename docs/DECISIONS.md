@@ -591,3 +591,102 @@ workflow `notify` messages:
 - **Delivery:** in-app only, because no email provider is configured.
 - **Recipients:** approval notices go to project approvers other than the run's identity.
 - **Muting:** people can mute each kind. Pending approvals still appear on the Approvals page.
+
+## D-059 — Plans and entitlements live in the database; new organisations get a trial · Accepted · 2026-12-17
+
+- **Plans:** Starter, Professional, Business (blueprint §65 prices and limits) and Enterprise
+  (agreement only). `subscription_plans` and `plan_entitlements` are the single source; the
+  pricing page and the billing page read them through the API.
+- **Interpretation of the blueprint table:** "Agent templates: Limited" on Starter means at most
+  3 agents, built from built-in templates with their instructions unchanged; "Custom agents",
+  "Automated support" (automatic investigation) and "Visual workflows" are features; "Advanced
+  reports" is the number of active report schedules (0 / 5 / unlimited). "Custom permissions",
+  white labelling and SSO are shown on the pricing page as not yet available and are not
+  enforced.
+- **Trial:** every new organisation starts a 14-day Professional trial; organisations that
+  existed before this migration got the same trial from the day it ran.
+- **Downgrades:** existing records stay; only new ones are refused while over a limit.
+
+## D-060 — Payment provider behind an interface; Paystack proposed; simulated provider locally · Proposed · 2026-12-17
+
+- **Interface:** `BillingProvider` (blueprint §66): `createCheckout`, `getSubscription`,
+  `cancelSubscription`, `verifyWebhook`. Entitlements never depend on the provider.
+- **Proposed provider: Paystack** — it accepts South African merchants and recurring plans. The
+  adapter follows Paystack's published OpenAPI description. The webhook signature (HMAC-SHA512
+  of the raw body with the secret key) could not be confirmed against the live docs (they refuse
+  automated access) and must be checked with a test-mode account. **Owner decision needed:**
+  confirm merchant eligibility, settlement currency (the plans are priced in USD; Paystack plans
+  carry their own amount and currency) and fees before enabling it.
+- **Simulated provider:** local development and tests use signed simulated events through the
+  same webhook path. It refuses to start in production.
+- **Safety rules:** signatures are verified over the exact bytes received; every event is stored
+  once (`billing_events`, unique per provider and event id, or the SHA-256 of the body when the
+  provider sends no id); a payment can activate only the organisation and plan of a checkout we
+  created (our checkout id is the payment reference), never ones named in metadata; events older
+  than the last one applied are recorded as stale; after a subscription event the provider's own
+  state is fetched and applied.
+- **Manual agreements:** enterprise and invoiced customers are set by an operator
+  (`pnpm --filter @zion/api ops plan:grant`), with `provider = manual`.
+
+## D-061 — What happens when a subscription is not active · Accepted · 2026-12-17
+
+- **Active means:** trialing before the trial ends; active until the paid period ends plus 3
+  days; past due within 7 days' grace; never while the organisation is scheduled for deletion.
+- **Not active:** data stays readable and exportable. Creating clients, projects, members, MCP
+  connections, agents, workflows and report schedules is refused (HTTP 402, `PLAN_LIMIT`), and
+  so are AI calls, agent runs and workflow runs. Scheduled and event automations are skipped.
+- **Enforcement:** database triggers (limits are serialised per organisation with an advisory
+  lock), so the API, PostgREST and workers are all covered; the AI budget check adds the same
+  rule for model calls.
+
+## D-062 — Reports: facts from the database, AI summary only if its figures check out · Accepted · 2026-12-17
+
+- **Facts:** computed by SQL for one project and period (tickets, investigations, agent and
+  workflow runs, pending approvals, AI cost, MCP health and calls, knowledge).
+- **Summary:** always written from the facts. An optional AI summary (the requester's model and
+  budget, `ai_usage.purpose = report`) replaces it only if every number in it appears in the
+  facts; otherwise it is discarded and the reason is shown. Numbers written as words are not
+  checked.
+- **Schedules:** daily, weekly or monthly at a local time; one report per slot
+  (compare-and-set); recipients are notified in-app only while they can still see the project.
+- **Report templates** (blueprint table list) are not a separate table: the schedule holds the
+  configuration.
+
+## D-063 — Data export and deletion · Accepted · 2026-12-17
+
+- **Exports:** owners export the organisation; anyone can export their own account data. The
+  worker writes gzip-compressed JSON to `private.data_export_files` (no object storage is in use
+  yet), downloadable for 7 days. Only the public schema is read, so credentials, API keys and
+  webhook secrets are never exported; token hashes and search vectors are left out.
+- **Organisation deletion:** an owner schedules it; the purge runs 30 days later and can be
+  cancelled until then. While scheduled, the organisation is read-only and its paid
+  subscription is cancelled with the provider.
+- **Account deletion:** refused while the person is an organisation's only owner; otherwise the
+  account is deleted and their memberships with it. Records they authored follow each table's
+  existing rule (kept without the author, or deleted with them).
+
+## D-064 — Retention policy · Accepted · 2026-12-17
+
+`organisations.retention_days` (30–3650, default 365) now drives a daily cleanup of operational
+history: audit entries, finished agent and workflow runs, notifications (at most 180 days), MCP
+health checks (at most 90 days) and dispatched events (30 days). Business records — clients,
+projects, tickets, knowledge, conversations — and cost history are kept until people delete
+them. Audit entries of deleted organisations are kept 90 days for incident response.
+
+## D-065 — Private beta controls · Accepted · 2026-12-17
+
+- **Feature flags:** global flags with per-organisation overrides: `signup.invite_only`,
+  `billing.self_serve`, `reports.ai_summary`.
+- **Invite-only sign-up:** a trigger on `auth.users` refuses new accounts unless the email has a
+  beta invitation or a pending organisation invitation.
+- **Feedback:** members send feedback from the app; operators read it with the ops CLI.
+- **Operator tooling:** no platform-admin UI yet; `pnpm --filter @zion/api ops` manages beta
+  invitations, flags, plan grants, feedback and pilot metrics with the database URL.
+
+## D-066 — Launch gates · Accepted · 2026-12-17
+
+Production launch (ZION-114) needs, in order: the security and functional review owed since
+D-050; an external penetration test; legal review of the privacy policy and terms; a confirmed
+payment provider (D-060) tested in its test mode; load and recovery tests against staging; pilot
+feedback; and the owner's explicit release approval. Nothing is deployed to production without
+that approval.
