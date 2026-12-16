@@ -6,8 +6,9 @@ Zion centralises clients, projects, environments, MCP servers, AI providers, per
 knowledge, support investigations, agents, workflows and approvals, with strict tenant isolation.
 See [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md).
 
-> **Status:** Phase 0 (foundation) done. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md)
-> and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md).
+> **Status:** Phases 0–6 built (foundation, tenancy, MCP, AI workspace, knowledge, support,
+> agents and workflows). See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) and
+> [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md).
 
 ## Repository
 
@@ -127,6 +128,21 @@ from the app directory.
 6. A generic webhook can be tried with curl: sign `<timestamp>.<body>` with HMAC-SHA256 using the
    secret and send `X-Zion-Timestamp` and `X-Zion-Signature: sha256=<hex>` to
    `/api/v1/webhooks/<integration id>`.
+
+### Agents and workflows locally (Phase 6)
+
+1. Apply the new migration (`pnpm exec supabase migration up`) and keep the worker running: agent
+   runs, workflow steps, schedules and events (a tick every 15 seconds) run there.
+2. **Agents → New agent**: pick a project and a template, then choose the model, environment,
+   permitted tools (each shows what the policy allows _you_), knowledge collections, trigger and
+   limits. _Save draft_, then _Publish_; scheduled and event runs act as the publisher.
+3. _Run now_ with a task. With the _Simulated_ provider, `/tool <name> {json}` in the task makes the
+   agent call that tool; writes pause until someone other than you approves them under
+   **Approvals**.
+4. **Workflows → New workflow** and pick an agent to start from the support triage example (new
+   ticket → agent → condition → approval → update ticket). Arrange and edit steps on the canvas,
+   _Save draft_, fix any listed problems, _Publish_, then create a ticket in that project.
+5. **Notifications** shows approval requests and failed runs; mute kinds you don't want.
 
 Health endpoints: `GET /health` (liveness) and `GET /health/ready` (dependency readiness) on every
 backend service; `GET /health` on the web app. The home page shows live service status.

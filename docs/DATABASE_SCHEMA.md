@@ -40,6 +40,7 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
 | `20261215180000` | `ai_workspace`           | Phase 3 AI providers, models, conversations, usage, limits: see below                        |
 | `20261216090000` | `knowledge_engine`       | Phase 4 collections, documents, chunks, vectors, citations, memory, decisions: see below     |
 | `20261216150000` | `support_debugging`      | Phase 5 integrations, tickets, investigations, evidence, replies, code proposals: see below  |
+| `20261217090000` | `agents_workflows`       | Phase 6 agents, versions, workflows, triggers, runs, steps, outbox, notifications: see below |
 
 ### `multitenant_foundation` (Phase 1)
 
@@ -229,6 +230,55 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
   columns are not granted to clients (only the worker's privileged connection writes them);
   people may add evidence of kind `note` only. Audit triggers on the main tables.
 
+### `agents_workflows` (Phase 6)
+
+- **Enums:** `agent_status` and `workflow_status` (draft, active, paused, archived),
+  `agent_run_status` (queued, running, awaiting_approval, completed, failed, timed_out, cancelled),
+  `workflow_run_status` (queued, running, waiting, awaiting_approval, completed, failed, cancelled),
+  `workflow_step_status`; `mcp_channel` adds `automation`.
+- **Tables:**
+  - `agent_templates`: 11 built-ins (`organisation_id` null, unique `key`) and organisation templates;
+    instructions, responsibility, limits.
+  - `agents`: draft configuration (instructions, model, environment, `tool_ids`, `collection_ids`,
+    `trigger`, six limit columns with caps), `status`, `current_version`, `run_as`.
+  - `agent_versions` (immutable `config` + `config_hash`, publisher) and `agent_tool_permissions`
+    (version × tool, name and operation; cascades when the tool is deleted).
+  - `workflows` (draft `definition`, status, `current_version`, `run_as`) and `workflow_versions`.
+  - `automation_triggers`: one per agent or workflow; `schedule` or `event_type` + `filters`, input
+    template, `next_run_at`, `last_fired_at`.
+  - `agent_runs`: version, status, trigger kind (manual, schedule, event, workflow), parent workflow run
+    and node, `dedup_key` (unique), `depth`, `run_as`, `requested_by`, input and `input_trusted`,
+    output, error, counters, cost, `elapsed_ms`, `checkpoint`, pending approval, heartbeat.
+  - `agent_run_steps` (append-only timeline: model, tool, knowledge, approval, result, error, note).
+  - `workflow_runs` (version, status, trigger, `dedup_key`, depth, run-as, input, lease, attempts) and
+    `workflow_run_steps` (one per node: status, attempt, output, error, links to the child agent run,
+    investigation, MCP approval, workflow approval or execution, `resume_at`).
+  - `workflow_approvals`: one per approval node and run; summary, details, status, decider, note,
+    expiry.
+  - `event_outbox`: organisation, project, type, payload, the causing request (`origin`), dispatched
+    time; no client access.
+  - `notifications` (per person; kind, title, body, workspace-relative link, `dedup_key`, read time)
+    and `notification_preferences` (muted kinds).
+- **Columns changed:** `approval_requests` adds `agent_run_id` and `workflow_run_id`; `ai_usage.purpose`
+  adds `agent` and `ai_usage.agent_run_id` was added; index on `mcp_executions(organisation_id,
+request_id)` for request-key lookups.
+- **Integrity (triggers):** identity columns fixed; `current_version` may only become the latest
+  version, and publishing sets `run_as` to the publisher; versions stamped with the publisher; people
+  insert only manual runs, as themselves, queued, depth 0, for the active agent's or workflow's
+  current version, and may only cancel unfinished runs (or retry a failed workflow run, which resets
+  its failed steps); workflow approvals move from pending to approved/rejected only, before expiry,
+  by an approver who is not the run-as person, the starter or the person asked; MCP approvals
+  raised by automation cannot be approved by their requester. Events emitted by trigger:
+  `ticket.created`, `ticket.updated`, `investigation.completed|failed`, `agent_run.completed|failed`,
+  `repository.event`, `integration.failed`.
+- **Helpers (`private`):** `can_run_automation`, `agent_run_visible`, `workflow_run_visible`,
+  `emit_event`.
+- **RLS:** read by project access; agents, workflows, versions and triggers written by people who
+  can manage the project; runs inserted by people who can run automation; workflow approvals
+  decided by approvers; notifications and preferences are the person's own; the outbox, run output,
+  counters and steps are written only by the worker's privileged connection. Audit triggers on
+  agents, versions, workflows, triggers, runs and approvals.
+
 ## Planned inventory
 
 Tables are created only when their phase starts (blueprint §50). In phase order:
@@ -252,10 +302,11 @@ Tables are created only when their phase starts (blueprint §50). In phase order
   `ticket_status_history`, `investigations`, `investigation_findings`, `investigation_evidence`,
   `code_change_proposals`, `proposed_test_cases`, `response_drafts`, `resolution_articles`,
   `repositories`, `tasks`, `task_comments`, `task_dependencies`, `event_inbox`, `event_outbox`
-- **Phase 6:** `agent_templates`, `agents`, `agent_versions`, `agent_tool_permissions`,
-  `agent_runs`, `agent_run_steps`, `agent_run_checkpoints`, `workflows`, `workflow_versions`,
-  `workflow_triggers`, `workflow_runs`, `workflow_run_steps`, `scheduled_jobs`, `notifications`,
-  `notification_preferences`
+- **Phase 6 (created as above; checkpoints are a column on `agent_runs`, triggers and schedules
+  share `automation_triggers`):** `agent_templates`, `agents`, `agent_versions`,
+  `agent_tool_permissions`, `agent_runs`, `agent_run_steps`, `agent_run_checkpoints`, `workflows`,
+  `workflow_versions`, `workflow_triggers`, `workflow_runs`, `workflow_run_steps`, `scheduled_jobs`,
+  `notifications`, `notification_preferences`
 - **Phase 7:** `subscriptions`, `subscription_plans`, `plan_entitlements`, `billing_events`,
   `usage_events`, `reports`, `report_templates`, `report_schedules`, `feature_flags`,
   `project_requirements`, `project_milestones`

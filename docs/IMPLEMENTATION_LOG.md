@@ -778,3 +778,207 @@ Bugs found and fixed while testing:
 The security and functional review that Prompt 5 asks for, now covering Phases 0–5 (checklist in
 [MVP_READINESS.md](MVP_READINESS.md)), with the real GitHub and Zoho connections tried in a sandbox.
 Then Phase 6 — agents and workflows — `feat/ZION-085-agents-workflows`.
+
+## Phase 6 — Agents and workflows · ZION-085 to ZION-099 · 2026-12-16
+
+Branch `feat/ZION-085-agents-workflows`. Project managers can now build agents from templates,
+choosing the model, environment, permitted tools, knowledge collections, trigger and limits, and
+publish them as immutable versions. Agents run manually, on a schedule or when something happens
+(a new ticket, a finished investigation, a failed integration). Workflows chain agents,
+investigations, MCP tools, conditions, human approvals and ticket updates, and are drawn on a
+visual canvas. Runs pause for approvals, resume from a checkpoint, and can be retried without
+repeating a call that already happened.
+
+The blueprint asks for a security and functional review before autonomous agents. The product
+owner chose to start Phase 6 anyway (D-050). Every run therefore acts as a real person with that
+person's current permissions, writes wait for someone else's approval, and nothing leaves Zion
+except through reviewed MCP tools.
+
+### What was built
+
+- **`@zion/agents` (ZION-085–091, 098):**
+  - configuration and limit schemas, `submit_result` structured output, 11 built-in templates
+    (seeded by the migration)
+  - triggers: manual, interval or weekly schedules in a time zone (DST-safe `nextRunAt`), events
+    with field filters; input templates (`{{event.subject}}`)
+  - `runAgent`, a checkpointed runtime:
+    - claims the run, then works as the run-as person under RLS
+    - tools are the version's list intersected with current policy, reloaded every slice
+    - pending calls are checkpointed before they run, each with a request key that is looked up first
+    - pauses for approvals; enforces limits and budget each round
+    - on finish: records usage, appends steps, sends notifications and resumes the parent workflow
+  - `startAgentRun` (idempotent by dedup key); `notify` (active members, respects mutes)
+- **`@zion/workflows` (ZION-092–097):**
+  - definition schema with 12 node types
+  - `validateDefinition`:
+    - one trigger, no cycles, every node reachable
+    - condition edges carry true/false branches
+    - ticket updates and task creation sit behind an approval on every path
+    - template references must point at earlier steps
+  - conditions and templates; the support triage example from blueprint §42
+  - `advanceWorkflowRun`:
+    - takes a 120 s lease and walks the nodes in topological order
+    - each step is recorded before it acts
+    - nodes: agent, investigate, tool, knowledge, transform, condition, approval, update ticket,
+      create task, notify, wait
+    - retries with backoff; record changes commit together with their step
+  - `automationTick`: approval expiry, schedules (compare-and-set), outbox events (filters,
+    self-trigger and depth checks), recovery of lost jobs
+- **Shared packages:**
+  - `@zion/mcp`: the `automation` channel, run origins on approval requests,
+    `findExecutionByRequest`, and the `automated` approval rule passed through
+  - `@zion/security`: `canApprove({automated})` refuses the run-as person in every environment
+  - `@zion/knowledge`: search restricted to chosen collections
+  - `@zion/support`: usage purpose `agent`
+- **Database:** migration `agents_workflows` (below).
+- **API (ZION-085–099), `apps/api/src/routes/automation.ts`:**
+  - templates
+  - agents: CRUD, publish, run
+  - agent runs: list, detail, cancel
+  - workflows: CRUD with validation problems, publish, run
+  - workflow runs: list, detail, cancel, retry
+  - workflow approvals
+  - notifications and preferences
+  - the 7-day automation summary
+  - MCP approval decisions resume the run that raised them
+  - API version 0.7.0
+- **Worker:**
+  - `agent.run` on `ai-execution`
+  - `workflow.advance` and `automation.tick` (every 15 s) on `workflow-execution`
+- **Web:**
+  - **Agents:** health summary, new agent from a template, list, template gallery
+  - **Agent:** configuration form (tools show the policy outcome for you; trigger fields; limits);
+    publish, pause, archive, restore, delete; run now; versions; recent runs; save as template
+  - **Agent runs:** list with a status filter; a run page with counters, result, input
+    (marked untrusted when it came from an event) and a step timeline
+  - **Workflows:** list, new from the support example, recent runs
+  - **Workflow:** visual editor on an SVG canvas: drag, add after the selected step, connect with
+    true/false branches, delete, edit any node in the side panel, save with problems listed;
+    publish, run with JSON input, versions
+  - **Workflow run:** steps in order with links to the agent run, investigation or approval;
+    approvals with approve/reject; retry failed steps; cancel
+  - **Notifications:** inbox, mark read, per-kind mute
+  - **Approvals:** now lists workflow steps, and marks tool calls made by agents with a link
+    to the run
+  - navigation entries **Agents**, **Workflows**, **Notifications**
+- **Tests (ZION-097, 099):** `packages/workflows/src/workflows.test.ts` (validation, conditions and
+  templates, schedules including Johannesburg and London DST, filters) and
+  `apps/api/src/phase6.test.ts`.
+
+### Database changes
+
+Migration `20261217090000_agents_workflows.sql`:
+
+- **New tables:**
+  - agents: `agent_templates`, `agents`, `agent_versions`, `agent_tool_permissions`
+  - workflows: `workflows`, `workflow_versions`, `automation_triggers`
+  - runs: `agent_runs`, `agent_run_steps`, `workflow_runs`, `workflow_run_steps`,
+    `workflow_approvals`
+  - events and notifications: `event_outbox`, `notifications`, `notification_preferences`
+- **New enums:** the five status enums.
+- **Changed:**
+  - `mcp_channel` gains `automation`
+  - `approval_requests` gains `agent_run_id` and `workflow_run_id`
+  - `ai_usage` gains purpose `agent` and an `agent_run_id` column
+  - new index on `mcp_executions(organisation_id, request_id)`
+- **Guards and triggers:**
+  - versions are immutable, publishing sets the run-as person, and people may start manual runs
+    only
+  - cancel and retry rules; four-eyes workflow approvals; the stricter MCP approval guard
+  - event triggers on tickets, investigations, agent runs, GitHub deliveries, MCP health,
+    reply drafts and code proposals
+  - RLS, column grants and audit on every table
+
+Applied to local Supabase with `supabase migration up`. Details are in
+[DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+
+### Security considerations
+
+See "Added in Phase 6" in [SECURITY.md](SECURITY.md) and decisions D-050 to D-058. In short:
+
+- Runs act as a real person with that person's current access, never more. The publisher cannot
+  grant a tool the policy denies them, and revoking a tool or connection takes effect on the next
+  call.
+- Every tool call goes through the MCP policy engine. Writes pause until someone other than the
+  run-as person and the starter approves them.
+- Workflows can change Zion records only behind an approval node, and have no outbound
+  message nodes.
+- Event and schedule input is untrusted data.
+- Limits, depth and deduplication bound runaway runs.
+- Request keys make retries and recovery safe.
+
+### Commands and actual results
+
+Test types:
+
+- **Mock tests** use PGlite, the simulated model and the synthetic MCP server; worker jobs run
+  inline.
+- **Live checks** ran against the local stack: Supabase Auth and Postgres, the API, the worker
+  through Redis (including the real 15 s tick) and the web app. They used the simulated model and
+  no MCP tools.
+
+| Command                                       | Type | Result                                                                  |
+| --------------------------------------------- | ---- | ----------------------------------------------------------------------- |
+| `pnpm vitest run`                             | mock | 16 files, 64 tests passed                                               |
+| `pnpm vitest run packages/workflows`          | mock | 4/4 (definitions, conditions and templates, schedules and DST, filters) |
+| `pnpm vitest run apps/api/src/phase6.test.ts` | mock | 6/6 acceptance tests (criteria below)                                   |
+| `pnpm db:check`                               | mock | 3/3 (all seven migrations apply on PGlite)                              |
+| `CI=true turbo run lint typecheck`            | —    | 42/42 tasks passed                                                      |
+| `next build` (apps/web)                       | —    | Passed, including the eight new routes                                  |
+| `prettier --check .`                          | —    | Passed                                                                  |
+| `supabase migration up` (local stack)         | live | Migration applied                                                       |
+| Automation journey script against local stack | live | 25/25 passed                                                            |
+
+Acceptance criteria (Prompt 5, Phase 6):
+
+| Criterion                                       | Evidence                                                                                                                                                                                                                    |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configure agents with permitted tools/knowledge | 11 templates; viewer 403; publishing with a policy-denied delete tool fails (400); v1 records 2 tools and runs as the publisher; versions cannot be updated (mock); template, publish and run-as checked live               |
+| Run agents manually                             | Run queued (202), executed by the live worker, steps, usage and output recorded (live); a write tool paused for approval, resumed after another person approved, completed (mock)                                           |
+| No self-approval                                | The run-as person gets 403 on both the MCP approval and the workflow approval (mock and live); approvers notified (mock and live)                                                                                           |
+| Limits and revocation                           | `maxToolCalls = 0` fails the run with `LIMIT_TOOL_CALLS`; with the connection disabled the tool is not offered and no execution is created (mock)                                                                           |
+| Publish and run workflows automatically         | Unsafe definition (update before approval) refused; example published; a new ticket's `ticket.created` event started one run; condition → approval → update ticket to in progress with a comment (mock and live, real tick) |
+| Schedules                                       | An hourly agent fired once for a slot despite two ticks, as the publisher, with untrusted input (mock, shifted clock)                                                                                                       |
+| Recover failed runs without duplicate writes    | Retry re-ran only the failed step (attempt 2) and not the succeeded one; a crash between the tool call and the step record was recovered from the request key with no second call; duplicate agent jobs did nothing (mock)  |
+| Monitoring and isolation                        | Seven-day summary for members; another tenant gets 404 (mock and live); all eight pages render (live)                                                                                                                       |
+
+Bugs found and fixed while building and testing:
+
+- **Knowledge search:** adding the collection filter broke AND/OR precedence in the retrieval scope
+  query. The conditions are now grouped.
+- **Workflow runs:** a run hit by an unexpected error was released as `waiting`, which recovery
+  never picks up. It is now released as `queued`, and a cap of 200 advances ends a run that stops
+  making progress.
+- **Investigate node:** people may only create manual investigations, so the node checks the
+  person's permission under RLS and then inserts an `automatic` investigation with the worker
+  connection.
+- **Approvals page:** the MCP approvals list offered _Approve_ to the run-as person (the API
+  refused it). `canDecide` now applies the automation rule.
+- **Agents page:** a header link read the route parameters outside `<Suspense>`, which Cache
+  Components rejects at build time. It is now wrapped.
+- **Live rollout:** the dev worker reloaded with the new code before the migration was applied, so
+  81 ticks failed on a missing column until `supabase migration up` ran. Apply migrations before
+  restarting the worker.
+
+### Known limitations
+
+- **Simulated model only.** No real model has driven an agent or a workflow, and the adversarial
+  prompt-injection evaluation (event and ticket text that tries to make an agent call tools or
+  approve) is still owed.
+- **MCP tools in the live run:** none were used; tool calls, approvals and recovery were exercised
+  in mock tests with the synthetic server.
+- **Schedules** were tested with a shifted clock, not by waiting live. The minimum interval is 15
+  minutes; there are no cron expressions.
+- **Publisher leaves:** if the publisher loses access, triggered runs fail until someone
+  re-publishes or pauses the agent.
+- **Notifications** are in-app only: no email, chat or digest.
+- **Workflow editor:** no undo, zoom or version diff; the canvas is mouse/touch first (the side
+  panel forms are keyboard accessible).
+- **Agent runs** are not streamed; run pages refresh every few seconds while active.
+- **CI:** the branch has not been through CI.
+
+### Next task
+
+The security and functional review that Prompt 5 asks for, now covering Phases 0–6 (checklist in
+[MVP_READINESS.md](MVP_READINESS.md)), including the adversarial evaluation with real models. Then
+Phase 7 — commercial launch — `feat/ZION-100-commercial-launch`.

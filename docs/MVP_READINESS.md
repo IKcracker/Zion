@@ -112,6 +112,25 @@ Click through each in the web app with two accounts (an owner and an assigned de
 - Real GitHub (fine-grained token on a sandbox repository) and Zoho Desk (sandbox portal) runs.
   These were tested against fakes only. Zoho's reply format and non-US hosts are unverified.
 
+## Phase 6 additions to the review
+
+Phase 6 was started before the review (D-050). Add to the checklist:
+
+- Run identity: manual runs as the starter, published runs as the publisher; what happens when the
+  publisher leaves the project, loses a role or is removed (runs fail, triggers keep firing until
+  someone re-publishes or pauses).
+- Tool permissions: intersection of the version and current policy, reloaded per call; the
+  publisher cannot grant a denied tool; revoked connections stop use.
+- Approvals: the run-as person and the starter cannot approve automation requests in any
+  environment; rejection and expiry cancel the run.
+- Workflow guards: approvals in front of ticket updates and task creation on every path; no
+  outbound messages; definition validation on save and publish.
+- Loops and fan-out: outbox origins, self-trigger suppression, depth limit 3, the 15-minute
+  schedule floor, missed slots skipped.
+- Idempotency: request keys, the "unknown outcome is not repeated" rule, retry of failed steps only.
+- An adversarial evaluation with real models: event and ticket text that tries to make an agent
+  call tools, change its instructions or approve something.
+
 ## Gaps before production
 
 **Not yet tested live:**
@@ -130,6 +149,9 @@ Click through each in the web app with two accounts (an owner and an assigned de
   legacy SSE transport; approval doesn't re-check environment access; vault keys come from `.env`.
 - **AI:** approved tool results aren't posted back into the conversation; leaving the page stops a
   reply; Stop needs a single API instance; chat attachments are text only; costs are estimates.
+- **Agents and workflows (Phase 6):** in-app notifications only (no email or chat); simple
+  schedules (interval or weekly); no visual diff between versions; no per-step timeout for MCP tool
+  calls beyond the connection's; agent runs are not streamed live (the page refreshes).
 - **Support (Phase 5):** single-file code changes; no ticket attachments or comment sync after
   creation; generic webhooks have no reply channel; personal access tokens instead of a GitHub App.
 - **Knowledge:** no OCR or malware scanning; exact vector search (no HNSW index); original files in
@@ -149,6 +171,7 @@ Each phase is a branch built on the previous one. Merge in order, each after rev
 4. `feat/ZION-041-ai-workspace`
 5. `feat/ZION-056-knowledge-engine`
 6. `feat/ZION-069-support-debugging`
+7. `feat/ZION-085-agents-workflows`
 
 ## Recommended next steps
 
@@ -159,4 +182,7 @@ Each phase is a branch built on the previous one. Merge in order, each after rev
 4. Merge the branches through CI; set up staging on a hosted Supabase project.
 5. Phase 5 was started before the review (D-041). Include its surface in the review, and run
    GitHub and Zoho Desk against sandboxes before any real client ticket.
-6. Then Phase 6 — agents and workflows.
+6. Phase 6 was also started before the review (D-050); include agents and workflows (above) and
+   run the adversarial evaluation against them before enabling schedules or events on real
+   projects.
+7. Then Phase 7 — commercial launch.

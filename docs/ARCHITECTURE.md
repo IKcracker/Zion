@@ -50,11 +50,13 @@ extraction, heading-aware chunking, hybrid retrieval, source formatting, the ing
 added `@zion/integrations` (webhook verification and parsing for GitHub, Zoho Desk and signed
 generic webhooks; routing; GitHub and Zoho Desk REST clients with fixed hosts) and `@zion/support`
 (investigation engine, classification, structured-output schemas, reply delivery, draft pull
-requests, resolution articles, job definitions).
+requests, resolution articles, job definitions). Phase 6 added `@zion/agents` (agent
+configuration and limits, triggers and schedules, the checkpointed agent runtime, notifications,
+job definitions) and `@zion/workflows` (workflow definition schema and validation, conditions and
+templates, the execution engine, the dispatcher for schedules, events, approval expiry and
+recovery).
 
-Planned per blueprint §9, created when their phase starts: `auth`, `validators` (Phase 1); `mcp`,
-`security`, `integrations` (Phase 2); `knowledge` (Phase 4); `agents`, `workflows`
-(Phase 6); `billing` (Phase 7).
+Planned per blueprint §9, created when their phase starts: `billing` (Phase 7).
 
 ## Code-sharing model
 
@@ -92,8 +94,10 @@ requeues jobs still `queued` after 2 minutes (for example, when Redis was down a
 Phase 5 registers `investigation.run` (3 attempts for provider outages) and `ticket.classify` on
 `ticket-investigation`, `draft.deliver` and `proposal.open_pr` (1 attempt each) on
 `integration-sync`, and `support.sweep` every 5 minutes, which requeues lost investigations and
-approved proposals. Jobs carry ids only; each handler claims its row by status, so duplicates do
-nothing.
+approved proposals. Phase 6 registers `agent.run` on `ai-execution` and `workflow.advance` plus
+`automation.tick` (every 15 seconds: approval expiry, schedules, outbox events, recovery of lost
+jobs) on `workflow-execution`. Jobs carry ids only; each handler claims its row by status, so
+duplicates do nothing.
 
 ## MCP execution path (Phase 2)
 
@@ -156,6 +160,26 @@ people ──> edit → submit → a different approver approves (sha256 of the 
   draft.deliver claims approved → sending, checks the hash, posts (GitHub comment with a marker ·
   Zoho private comment or reply) → sent; reviewer approves a proposal → proposal.open_pr: new
   branch from the default branch → commit the change → draft pull request (never merged)
+```
+
+## Automation path (Phase 6)
+
+```
+publish ──> PATCH draft → POST /agents|workflows/:id/publish: validate (agent config · workflow DAG,
+  approvals before guarded nodes) → publisher's policy may not deny any tool → immutable version
+  (+ tool permissions) → current_version, run_as := publisher → automation_triggers row
+start ──> manual (POST …/run, as the caller, RLS) · schedule (tick: compare-and-set next_run_at,
+  dedup "schedule:<trigger>:<slot>") · event (row trigger → event_outbox with the causing request →
+  tick: match org/project/type/filters, skip self and depth > 3, dedup "event:<event>:<trigger>")
+agent.run ──> claim (queued · stale running · awaiting approval) → as run_as: can_run_automation,
+  budget, model, tools = version ∩ reviewed/enabled/active ∩ policy → loop: pending calls (request
+  key looked up first; policy → allow · approval → pause, notify approvers · deny) → limits → one
+  model round → checkpoint → … → submit_result (Zod) → completed · failed · timed_out → events,
+  notifications, parent workflow.advance
+workflow.advance ──> lease (120 s) → passes in topological order: start step (recorded first) →
+  agent · investigate · tool · knowledge · transform · condition · approval · update_ticket ·
+  create_task · notify · wait → succeeded | waiting | awaiting_approval | failed (retry with backoff
+  within the node's retries) → completed · failed · cancelled; record changes commit with their step
 ```
 
 ## Environments

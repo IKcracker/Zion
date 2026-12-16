@@ -155,11 +155,35 @@ without a second person — covered by `apps/api/src/phase5.test.ts` and a live 
 with the real worker (21/21). The review gate before Phase 5 was waived by the product owner (D-041);
 autonomous agents stay in Phase 6, after review.
 
-## Phase 6 — Agents and workflows (weeks 21–26)
+## Phase 6 — Agents and workflows (weeks 21–26) · `feat/ZION-085-agents-workflows`
 
-ZION-085 … ZION-099: templates, builder, versioning, runtime, limits, scheduled/event triggers,
-workflow definitions, visual editor, branching, execution engine, approval pause/resume,
-retry/recovery, notifications, monitoring — all ⬜
+| Issue    | Title                         | Status |
+| -------- | ----------------------------- | ------ |
+| ZION-085 | Agent templates               | ✅     |
+| ZION-086 | Agent Builder                 | ✅     |
+| ZION-087 | Agent versioning              | ✅     |
+| ZION-088 | Agent runtime                 | ✅ (1) |
+| ZION-089 | Agent execution limits        | ✅     |
+| ZION-090 | Scheduled triggers            | ✅ (2) |
+| ZION-091 | Event triggers                | ✅     |
+| ZION-092 | Workflow definitions          | ✅     |
+| ZION-093 | Workflow visual editor        | ✅     |
+| ZION-094 | Conditional branching         | ✅     |
+| ZION-095 | Workflow execution engine     | ✅     |
+| ZION-096 | Approval pause/resume         | ✅     |
+| ZION-097 | Retry and recovery            | ✅     |
+| ZION-098 | Notifications                 | ✅ (3) |
+| ZION-099 | Agent and workflow monitoring | ✅     |
+
+(1) Run with the simulated model only; no real model has driven an agent yet, and the adversarial
+prompt-injection evaluation is still owed. (2) Interval (≥ 15 minutes) and weekly-in-a-time-zone
+schedules; firing was tested with shifted clocks, not by waiting live. (3) In-app only (D-058).
+
+Acceptance (blueprint Prompt 5): agents are configured with permitted tools and knowledge;
+workflows are published and run manually and automatically (event and schedule); failed and
+interrupted runs recover without duplicate external writes — covered by
+`apps/api/src/phase6.test.ts` and a live run on local Supabase with the real worker (25/25). The
+review gate before autonomous agents was waived by the product owner (D-050).
 
 ## Phase 7 — Commercial launch (weeks 27–30)
 

@@ -112,6 +112,26 @@ force and those owed by each phase.
 | Classification      | Suggestions in separate `ai_*` columns; nothing changes until a person applies it                                                                                                                                        |
 | Audit               | Integrations, tickets, investigations, drafts, proposals and articles audited by trigger; ticket status history and comments append-only                                                                                 |
 
+### Added in Phase 6 (Agents and workflows)
+
+Started before the Prompt 5 review gate at the owner's request (D-050); the guardrails below are
+what that review should confirm.
+
+| Area                   | Control                                                                                                                                                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity               | Every run acts as a person: manual runs as the starter, schedule/event/workflow runs as the publisher of the current version (`run_as`, set by trigger at publish). Reads, retrieval and tool calls run under RLS as that person (D-051) |
+| No self-granted access | Publishing refuses any tool the publisher's own policy denies; at run time tools are the version's list ∩ reviewed, enabled, on an active connection ∩ not denied for the run-as person, reloaded for every call                         |
+| Revocation             | Disabling a connection or tool, or removing the person from the project, stops the next tool call or the run (`can_run_automation` re-checked on every slice)                                                                            |
+| Versions               | Published agent and workflow versions are immutable (no update grant; current version must equal the latest); runs record the version and its hash (D-052)                                                                               |
+| Limits                 | Model rounds, tool calls, active seconds (approval waits excluded), tokens, cost and concurrency per agent, with database caps; organisation AI budget checked every round (D-053)                                                       |
+| Approvals              | Tool calls the policy holds pause the run; the run-as person and the starter cannot approve automation requests in any environment (`canApprove` `automated` + database guard); rejection or expiry cancels the run (D-054)              |
+| Workflow guards        | Closed node set; definitions validated as DAGs; `update_ticket` and `create_task` must be preceded by an approval on every path; no outbound webhook, email or report nodes (D-055)                                                      |
+| Untrusted input        | Event, schedule and workflow input reaches agents wrapped as untrusted data (`input_trusted = false`); templates are rendered as text, never as instructions or tool arguments outside the reviewed tool's schema                        |
+| Loops and fan-out      | Events come from a transactional outbox with the causing request recorded; a workflow ignores its own events, an agent its own runs, and chains stop at depth 3; schedules ≥ 15 minutes, missed slots skipped (D-056)                    |
+| Idempotency            | Deterministic request keys (`agent:<run>:<round>:<call>`, `wf:<run>:<node>:<attempt>`) looked up before executing; a call with unknown outcome is never repeated; retries re-run failed steps only (D-057)                               |
+| Notifications          | In-app only, to active members, respecting each person's mutes; links are workspace-relative paths checked by a database constraint (D-058)                                                                                              |
+| Audit                  | Agents, workflows, their versions, triggers, runs and approvals audited by trigger; run steps append-only                                                                                                                                |
+
 ## Required architecture (all phases)
 
 - **Isolation:** RLS + server authorisation + scoped membership + composite keys. Organisation
@@ -157,10 +177,12 @@ force and those owed by each phase.
   tenant isolation); knowledge retrieval is scoped (Phase 4 — `apps/api/src/phase4.test.ts`, live
   MVP journey).
 - Revoked tokens and disabled connections stop executing (Phase 2 — covered); agents cannot grant
-  themselves permission (Phase 6).
+  themselves permission (Phase 6 — `apps/api/src/phase6.test.ts`: publishing a denied tool fails;
+  a disabled connection removes the tool from the next run).
 - Writes without approval do not execute; replayed approvals fail (Phase 2 — covered). Modified
   arguments are rejected by hash re-check at approval time.
-- Duplicate webhooks do not create duplicate tickets; retries do not repeat completed writes (Phase 5).
+- Duplicate webhooks do not create duplicate tickets; retries do not repeat completed writes (Phase 5;
+  Phase 6 covers agent and workflow retries, duplicate jobs and a crash between call and record).
 - Malicious document/tool instructions cannot override policy (Phases 3–5). Phase 3 covers the
   enforcement side in `apps/api/src/phase3.test.ts`: the model is offered only policy-allowed tools,
   and a model-issued write is held for approval, delete and unreviewed tools are denied, and invalid
