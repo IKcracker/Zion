@@ -6,10 +6,10 @@ import { EmptyState } from "@zion/ui/components/states";
 /** Error state for workspace pages. Details stay in server logs; the digest links the two. */
 export default function WorkspaceError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   return (
     <EmptyState
@@ -21,7 +21,7 @@ export default function WorkspaceError({
         </>
       }
       action={
-        <Button variant="outline" onClick={reset}>
+        <Button variant="outline" onClick={() => retry()}>
           Try again
         </Button>
       }
