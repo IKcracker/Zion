@@ -17,6 +17,11 @@ clients:
 
 Recommendation: hold Phase 5 (autonomous support and debugging) until the review passes.
 
+**Update 2026-12-16:** the product owner chose to start Phase 5 before the review (D-041). Phase 5
+adds no autonomous outward action: every customer reply needs a second person's approval, and
+code changes stop at draft pull requests. The review should now also cover the Phase 5 surface
+listed under "Phase 5 additions to the review" below.
+
 ## MVP journey (live, 2026-12-15)
 
 Ran against the local stack with real Supabase Auth, Postgres with pgvector, Redis, the API, the
@@ -92,6 +97,21 @@ Click through each in the web app with two accounts (an owner and an assigned de
 - [ ] Save a fact from chat as project memory; verify it as the other account; record an ADR.
 - [ ] Check Usage and the audit log for every change above.
 
+## Phase 5 additions to the review
+
+- Public webhook endpoint (`/api/v1/webhooks/:id`): signature checks per kind, the raw-body limit,
+  deduplication, routing to triage, and draft integrations storing nothing.
+- Integration secrets: vault encryption, shown once, never listed; integration rows hidden from
+  people below manager.
+- Investigations: run as the requester (or the integration's run-as member); read-only,
+  policy-allowed tools only; untrusted evidence; validated output written only by the worker.
+- Reply approval: four eyes, the approved-text hash, worker-only delivery states, idempotent
+  delivery.
+- Code changes: reviewer roles, draft pull requests on new branches only, refused workflow paths,
+  no merge.
+- Real GitHub (fine-grained token on a sandbox repository) and Zoho Desk (sandbox portal) runs.
+  These were tested against fakes only. Zoho's reply format and non-US hosts are unverified.
+
 ## Gaps before production
 
 **Not yet tested live:**
@@ -99,6 +119,7 @@ Click through each in the web app with two accounts (an owner and an assigned de
 - Anthropic and OpenAI replies, streaming, tool use, refusal fallback and caching with real keys.
 - OpenAI embeddings (`text-embedding-3-small`).
 - Real third-party MCP servers.
+- GitHub and Zoho Desk (Phase 5 clients were tested against in-memory fakes).
 - CI on GitHub and a hosted Supabase project.
 
 **Known limitations, by area:**
@@ -109,6 +130,8 @@ Click through each in the web app with two accounts (an owner and an assigned de
   legacy SSE transport; approval doesn't re-check environment access; vault keys come from `.env`.
 - **AI:** approved tool results aren't posted back into the conversation; leaving the page stops a
   reply; Stop needs a single API instance; chat attachments are text only; costs are estimates.
+- **Support (Phase 5):** single-file code changes; no ticket attachments or comment sync after
+  creation; generic webhooks have no reply channel; personal access tokens instead of a GitHub App.
 - **Knowledge:** no OCR or malware scanning; exact vector search (no HNSW index); original files in
   Postgres; per-document access rules and external sync sources deferred; question embedding
   happens inside the request transaction.
@@ -125,6 +148,7 @@ Each phase is a branch built on the previous one. Merge in order, each after rev
 3. `feat/ZION-026-mcp-gateway`
 4. `feat/ZION-041-ai-workspace`
 5. `feat/ZION-056-knowledge-engine`
+6. `feat/ZION-069-support-debugging`
 
 ## Recommended next steps
 
@@ -133,4 +157,6 @@ Each phase is a branch built on the previous one. Merge in order, each after rev
 3. Write the adversarial prompt-injection evaluation (documents and tool results that try to
    change tools, scope or approvals).
 4. Merge the branches through CI; set up staging on a hosted Supabase project.
-5. Then start Phase 5 — `feat/ZION-069-support-debugging`.
+5. Phase 5 was started before the review (D-041). Include its surface in the review, and run
+   GitHub and Zoho Desk against sandboxes before any real client ticket.
+6. Then Phase 6 — agents and workflows.

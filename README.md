@@ -109,6 +109,25 @@ from the app directory.
 5. For the whole MVP journey (documents plus an MCP read in one answer), also run
    `pnpm mcp:synthetic` and connect it as in the MCP section above.
 
+### Support locally (Phase 5)
+
+1. Apply the new migration (`pnpm exec supabase migration up`) and keep the worker running:
+   investigations, classification, reply delivery and pull requests run there.
+2. **Tickets** lists tickets; create one in a project and tick _Start an AI investigation_. With
+   `ZION_ENABLE_SIMULATED_AI=true` and the _Simulated_ provider, the investigation completes offline
+   with evidence, findings, a proposed change and a reply draft.
+3. A reply is edited and submitted by one person and approved by a different owner, admin or
+   manager; then _Send reply_ (through GitHub or Zoho Desk) or _Mark as sent_.
+4. **Debugging** (Debugging Centre) takes an error, stack trace, code, payload, logs or a repository
+   file and runs the same read-only investigation.
+5. **Settings → Ticket integrations** (owners and admins): add a signed webhook, GitHub issues or
+   Zoho Desk; store the credential; copy the webhook secret (shown once); add routing rules; choose
+   who automatic work runs as; activate. External services need a reachable address: set
+   `ZION_PUBLIC_API_URL` (for example a tunnel) so the page shows the right webhook URL.
+6. A generic webhook can be tried with curl: sign `<timestamp>.<body>` with HMAC-SHA256 using the
+   secret and send `X-Zion-Timestamp` and `X-Zion-Signature: sha256=<hex>` to
+   `/api/v1/webhooks/<integration id>`.
+
 Health endpoints: `GET /health` (liveness) and `GET /health/ready` (dependency readiness) on every
 backend service; `GET /health` on the web app. The home page shows live service status.
 

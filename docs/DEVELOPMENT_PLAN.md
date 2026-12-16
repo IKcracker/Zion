@@ -124,11 +124,36 @@ isolation are covered by `apps/api/src/phase4.test.ts` and by the live MVP journ
 Supabase (33/33); see the implementation log and `docs/MVP_READINESS.md`. Real OpenAI embeddings
 were not called (no key); the simulated embedder was used.
 
-## Phase 5 — Support and debugging (weeks 16–20)
+## Phase 5 — Support and debugging (weeks 16–20) · `feat/ZION-069-support-debugging`
 
-ZION-069 … ZION-084: tickets, Zoho Desk, webhooks, matching, classification, investigation engine,
-evidence, Debugging Centre, proposed fixes, response drafts, approval UI, sync, resolution articles,
-GitHub, draft PRs, support workflow testing — all ⬜
+| Issue    | Title                           | Status |
+| -------- | ------------------------------- | ------ |
+| ZION-069 | Support ticket management       | ✅     |
+| ZION-070 | Zoho Desk integration           | ✅ (1) |
+| ZION-071 | Ticket webhook ingestion        | ✅     |
+| ZION-072 | Client/project matching         | ✅     |
+| ZION-073 | AI ticket classification        | ✅     |
+| ZION-074 | Investigation engine            | ✅     |
+| ZION-075 | Evidence management             | ✅     |
+| ZION-076 | Debugging Centre                | ✅     |
+| ZION-077 | Proposed code fixes             | ✅     |
+| ZION-078 | Customer response drafts        | ✅     |
+| ZION-079 | Approval interface              | ✅     |
+| ZION-080 | Approved ticket synchronisation | ✅ (1) |
+| ZION-081 | Resolution knowledge articles   | ✅     |
+| ZION-082 | GitHub integration              | ✅ (1) |
+| ZION-083 | Draft pull request integration  | ✅ (1) |
+| ZION-084 | Support workflow testing        | ✅     |
+
+(1) Built and tested against in-memory GitHub and Zoho endpoints; not yet run against the real
+services (no credentials). Zoho's `sendReply` body and non-US Desk hosts are unverified, so Zoho
+delivery defaults to a private comment (D-042).
+
+Acceptance (blueprint Prompt 5): an incoming ticket triggers an evidence-based investigation, a
+structured proposal and a reply draft for approval, with no customer reply or repository change
+without a second person — covered by `apps/api/src/phase5.test.ts` and a live run on local Supabase
+with the real worker (21/21). The review gate before Phase 5 was waived by the product owner (D-041);
+autonomous agents stay in Phase 6, after review.
 
 ## Phase 6 — Agents and workflows (weeks 21–26)
 

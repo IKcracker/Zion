@@ -46,7 +46,11 @@ canonical hashing, redaction, policy engine) and `@zion/mcp` (remote client, cla
 argument validation, execution service, synthetic server). Phase 3 added `@zion/ai` (provider
 interface; Anthropic, OpenAI and simulated adapters; model catalogue; pricing; context engine; turn
 runner; embedders). Phase 4 added `@zion/knowledge` (file type detection, PDF/DOCX/Markdown
-extraction, heading-aware chunking, hybrid retrieval, source formatting, the ingestion job).
+extraction, heading-aware chunking, hybrid retrieval, source formatting, the ingestion job). Phase 5
+added `@zion/integrations` (webhook verification and parsing for GitHub, Zoho Desk and signed
+generic webhooks; routing; GitHub and Zoho Desk REST clients with fixed hosts) and `@zion/support`
+(investigation engine, classification, structured-output schemas, reply delivery, draft pull
+requests, resolution articles, job definitions).
 
 Planned per blueprint §9, created when their phase starts: `auth`, `validators` (Phase 1); `mcp`,
 `security`, `integrations` (Phase 2); `knowledge` (Phase 4); `agents`, `workflows`
@@ -85,6 +89,11 @@ Phase 0 registers `maintenance.ping`, a side-effect-free round-trip probe. Phase
 `knowledge.ingest` on `knowledge-ingestion` (one job per document version; the BullMQ job ID is the
 database job ID, so a job is never queued twice) and `knowledge.sweep` every 2 minutes, which
 requeues jobs still `queued` after 2 minutes (for example, when Redis was down at upload time).
+Phase 5 registers `investigation.run` (3 attempts for provider outages) and `ticket.classify` on
+`ticket-investigation`, `draft.deliver` and `proposal.open_pr` (1 attempt each) on
+`integration-sync`, and `support.sweep` every 5 minutes, which requeues lost investigations and
+approved proposals. Jobs carry ids only; each handler claims its row by status, so duplicates do
+nothing.
 
 ## MCP execution path (Phase 2)
 
@@ -130,6 +139,24 @@ question ──> prepareTurn: embed the message → SEARCH_SQL under RLS: candid
 Verified project memory and accepted architectural decisions are added to the system prompt as
 project facts. Citations store references only and are re-resolved under RLS whenever a
 conversation is read (D-039).
+
+## Support path (Phase 5)
+
+```
+webhook ──> POST /api/v1/webhooks/:id (public; raw body) → verify (GitHub HMAC · Zoho JWT · generic
+  HMAC + timestamp) → privileged transaction per delivery: dedupe → route (rules → project code →
+  GitHub project → triage) → ticket → automatic investigation row (as the integration's run-as
+  member) → commit → enqueue ticket.classify / investigation.run
+worker ──> runInvestigation: claim (queued → running) → as the person, under RLS: role and budget
+  checks, model, project context, evidence (ticket, inputs, knowledge excerpts, repository file)
+  and read-only policy-allowed tools → model rounds (≤ 6; tool results become evidence) → submit
+  tool → Zod validation (evidence must exist; confirmed findings cite it) → privileged write of
+  findings, tests, proposals and an AI reply draft → ticket awaiting review
+people ──> edit → submit → a different approver approves (sha256 of the text stored) → send →
+  draft.deliver claims approved → sending, checks the hash, posts (GitHub comment with a marker ·
+  Zoho private comment or reply) → sent; reviewer approves a proposal → proposal.open_pr: new
+  branch from the default branch → commit the change → draft pull request (never merged)
+```
 
 ## Environments
 

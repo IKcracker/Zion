@@ -93,6 +93,25 @@ force and those owed by each phase.
 | Prompt context     | Only verified memory and accepted architectural decisions of the conversation's project reach the model; proposed or rejected facts never do                                                   |
 | Audit              | Collections, documents, versions, memories and decisions are audited by trigger                                                                                                                |
 
+### Added in Phase 5 (Support and debugging)
+
+| Area                | Control                                                                                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Webhook intake      | Public endpoint authenticated by signature only: GitHub HMAC-SHA256 (`X-Hub-Signature-256`), generic HMAC over `timestamp.body` (±5 min), Zoho RS256 JWT checked against Zoho's keys, `iss` and `aud` (D-043)            |
+| Webhook handling    | Raw body ≤ 1 MB; constant-time comparisons; signature failures return a generic 401; draft integrations store nothing; deliveries deduplicated per integration                                                           |
+| Routing             | Explicit rules only, optionally restricted to one client's projects; unmatched tickets go to triage (owners, admins, managers), never guessed into a project                                                             |
+| Integration secrets | Encrypted with the vault (AES-256-GCM, context `integration:<org>:<id>:<field>`) in `private.integration_secrets`; written through an admin-only function; shown once, never listed                                      |
+| Integration rows    | Visible to owners, admins and managers; managed by owners and admins; project members only learn whether their project has an active GitHub repository (`project_has_github`)                                            |
+| Outbound calls      | Fixed official hosts (`api.github.com`, Zoho accounts and Desk hosts per data centre), redirects refused, 20 s timeout, 4 MB response cap; network failures on writes marked "may have been delivered" (D-042)           |
+| Investigations      | Run as the requesting person (or the integration's "run as" member) under RLS; only MCP tools with operation `read` and policy outcome `allow`; ≤ 6 model rounds, ≤ 10 minutes, budget checked each round (D-044)        |
+| AI output           | Submitted through a tool and validated (Zod) — evidence references must exist, confirmed findings must cite evidence, repository paths checked; ≤ 2 invalid attempts; written by the worker only (column grants) (D-045) |
+| Untrusted content   | Ticket text, inputs, knowledge and tool results are evidence blocks marked untrusted; the system prompt says they are data, never instructions                                                                           |
+| Customer replies    | Four eyes: an owner, admin or manager who did not write, edit or submit the reply approves it; approval stores a SHA-256 of the text and delivery is refused if it changed; edits only while a draft (D-046)             |
+| Delivery            | Claimed by status (`approved → sending`), so a retry never sends twice; GitHub replies carry a marker that is checked before posting again                                                                               |
+| Code changes        | Reviewed by project managers or assigned developers; approval opens a branch and a **draft** pull request only; Zion never merges and refuses `.github/workflows/` and path traversal (D-047)                            |
+| Classification      | Suggestions in separate `ai_*` columns; nothing changes until a person applies it                                                                                                                                        |
+| Audit               | Integrations, tickets, investigations, drafts, proposals and articles audited by trigger; ticket status history and comments append-only                                                                                 |
+
 ## Required architecture (all phases)
 
 - **Isolation:** RLS + server authorisation + scoped membership + composite keys. Organisation

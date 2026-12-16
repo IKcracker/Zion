@@ -39,6 +39,7 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
 | `20261215120000` | `mcp_infrastructure`     | Phase 2 MCP, credentials, approvals: see below                                               |
 | `20261215180000` | `ai_workspace`           | Phase 3 AI providers, models, conversations, usage, limits: see below                        |
 | `20261216090000` | `knowledge_engine`       | Phase 4 collections, documents, chunks, vectors, citations, memory, decisions: see below     |
+| `20261216150000` | `support_debugging`      | Phase 5 integrations, tickets, investigations, evidence, replies, code proposals: see below  |
 
 ### `multitenant_foundation` (Phase 1)
 
@@ -175,6 +176,58 @@ Keep the stand-in in step with any Supabase objects that migrations reference.
   jobs are created by writers and advanced by the worker. Citations follow their conversation. Memory is readable by project members and
   reviewed by project managers; decisions are written by project managers. Audit triggers on
   collections, documents, versions, memories and decisions.
+
+### `support_debugging` (Phase 5)
+
+- **Enums:** `integration_kind` (`webhook|zoho_desk|github`), `integration_status`
+  (`draft|active|disabled`), `ticket_source`, `ticket_status` (open, investigating, awaiting_review,
+  awaiting_customer, in_progress, resolved, closed), `ticket_priority`, `ticket_category`,
+  `investigation_status`, `finding_status` (`confirmed|suspected|unknown`), `evidence_kind`,
+  `draft_status` (draft, pending_approval, approved, rejected, sending, sent, failed),
+  `proposal_status` (proposed, approved, rejected, opening, opened, failed), `article_status`.
+- **Tables:**
+  - `integrations`: kind (immutable), name, status, optional client restriction, project
+    (required for GitHub), `config` (no secrets), `auto_investigate`, `run_as`, `has_credential`,
+    `has_webhook_secret`, last event and error.
+  - `private.integration_secrets`: vault envelopes for the credential and the webhook secret; no
+    client grants; written by `store_integration_secret` (admins), read by `integration_secret`.
+  - `integration_routes`: ordered rules (`any|email_domain|department|label|project_code` →
+    project, optional environment).
+  - `support_tickets`: per-organisation number (trigger, advisory lock), project (null = triage),
+    client (set from the project), environment, source, integration and external id/number/url
+    (unique per integration), subject, description, category, priority, status, assignee,
+    reporter, `source_fields`, AI suggestion columns (`ai_summary`, `ai_category`,
+    `ai_priority`, `affected_systems`, `missing_information`, `classified_at`).
+  - `ticket_comments` (internal, customer, reply, system; never updated) and
+    `ticket_status_history` (written by trigger; never updated).
+  - `webhook_deliveries`: `(integration_id, delivery_id)` unique; outcome and ticket.
+  - `investigations`: kind (`ticket|debug`), inputs, trigger (`manual|automatic`), status,
+    requester, model, summary, validated `result`, error, rounds, tokens, cost, attempts, timing.
+  - `investigation_evidence` (`E1…` labels, kind, title, content ≤ 20,000 characters, source),
+    `investigation_findings` (status and cited labels), `proposed_test_cases`.
+  - `code_change_proposals`: file path, original and proposed code, explanation, status, reviewer,
+    note, integration, branch, pull request URL and number, error.
+  - `response_drafts`: body, version, author (`ai|human`), delivery (`external|manual`), status,
+    submitter, decider, note, `approved_hash`, sent by/at, external id, error, attempts.
+  - `resolution_articles`: title, body, status, publisher, `knowledge_document_id`.
+- **Columns changed:** `ai_usage.purpose` adds `investigation` and `classification`;
+  `ai_usage.investigation_id` was added.
+- **Integrity (triggers):** ticket identity (number, source, external id) is immutable and only
+  triagers move tickets between projects; investigations and replies must belong to their ticket's
+  project; people may only cancel or re-queue investigations; replies are edited only while draft or
+  rejected (version + 1), approved only by someone else with the approver role, bound to
+  `sha256(body)` at approval, and moved to sending/sent/failed only by the worker (manual delivery
+  excepted); a sent reply adds a `reply` comment; proposals return to proposed when edited and
+  are opened only by the worker; published articles are immutable.
+- **Helpers (`private`, `security definer`):** `can_investigate`, `can_triage`,
+  `ticket_row_visible`, `can_work_ticket`, `can_approve_response`, `can_review_fixes`,
+  `project_has_github`, `ticket_visible`, `ticket_workable`, `investigation_visible`,
+  `store_integration_secret`, `integration_secret`.
+- **RLS:** integrations and routes readable by triagers, written by admins; tickets readable by
+  people who can work their project (triage tickets by triagers); investigations, evidence,
+  findings, tests, proposals, replies and articles follow their project; AI-result and delivery
+  columns are not granted to clients (only the worker's privileged connection writes them);
+  people may add evidence of kind `note` only. Audit triggers on the main tables.
 
 ## Planned inventory
 

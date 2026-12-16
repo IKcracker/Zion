@@ -196,14 +196,56 @@ retrieved excerpts (12,000 characters), and the stream sends a `sources` event b
 under RLS when read: sources that were deleted, replaced by a new version or are no longer visible
 come back `available: false`.
 
+### Phase 5 — Support and debugging (`/api/v1`, same auth and 404/403 rules)
+
+Roles: tickets are worked by owners, admins, managers, developers and support members who can reach
+the project; triage (tickets without a project) by owners, admins and managers; replies approved by
+owners, admins and managers with project access who did not write, edit or submit them; code changes
+reviewed by project managers and assigned developers; integrations managed by owners and admins.
+Investigations, classification, delivery and pull requests run in the worker and return `queued`.
+
+| Method         | Path                                                     | Notes                                                                                                                                                                                               |
+| -------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET            | `/tickets?organisationId=&projectId=&status=&triage=`    | Tickets the caller can see (≤ 200), `pendingReplies`, `canTriage`                                                                                                                                   |
+| POST           | `/projects/:id/tickets`                                  | `{subject, description?, priority?, category?, environmentId?, reporterName?, reporterEmail?, investigate?}`; queues classification                                                                 |
+| GET · PATCH    | `/tickets/:id`                                           | Detail with comments, status history, investigations, replies, articles, `permissions`; PATCH `{status?, priority?, category?, assignedTo?, environmentId?, projectId?}` (moving project: triagers) |
+| POST           | `/tickets/:id/comments`                                  | `{body, kind: internal \| customer}`                                                                                                                                                                |
+| POST           | `/tickets/:id/classify` · `/apply-classification`        | Queue a new suggestion · copy the suggested category and priority                                                                                                                                   |
+| POST           | `/tickets/:id/investigate`                               | `{environmentId?, modelId?}` → 202 `{investigationId, queued}`; 409 while one runs                                                                                                                  |
+| POST           | `/tickets/:id/response-drafts`                           | `{body, delivery?}` (human draft)                                                                                                                                                                   |
+| POST           | `/tickets/:id/resolution-article`                        | Resolved or closed tickets; composed from the last investigation and the sent reply                                                                                                                 |
+| POST           | `/tickets/:id/sync`                                      | Queue delivery of every approved external reply                                                                                                                                                     |
+| GET · POST     | `/projects/:id/investigations`                           | Debugging Centre list · `{title, environmentId?, modelId?, inputs: {error?, stackTrace?, code?, payload?, logs?, repositoryPath?, repositoryRef?}}` → 202                                           |
+| GET            | `/investigations/:id`                                    | Investigation, evidence (`E1…`), findings, tests, proposals, replies, `permissions`                                                                                                                 |
+| POST           | `/investigations/:id/cancel` · `/retry` · `/evidence`    | Cancel queued/running · re-queue failed/cancelled · add a note `{title, content}`                                                                                                                   |
+| PATCH          | `/response-drafts/:id`                                   | `{body?, delivery?}` while draft or rejected (new version)                                                                                                                                          |
+| POST           | `/response-drafts/:id/submit-for-approval` · `/withdraw` | Draft → pending approval · back to draft                                                                                                                                                            |
+| POST           | `/response-drafts/:id/approve` · `/reject`               | `{note?}`; self-approval or wrong role → 403 (database guard)                                                                                                                                       |
+| POST           | `/response-drafts/:id/send`                              | Approved (or failed) only: external → 202 queued; manual → recorded as sent                                                                                                                         |
+| PATCH          | `/code-proposals/:id`                                    | `{filePath?, originalCode?, proposedCode?, explanation?}`; returns it to proposed                                                                                                                   |
+| POST           | `/code-proposals/:id/approve` · `/reject`                | `{note?}`; approval queues a draft pull request when the project has an active GitHub integration                                                                                                   |
+| PATCH · POST   | `/resolution-articles/:id` · `/publish` · `/discard`     | Publish (project managers/assigned developers) → "Support resolutions" collection, category `resolution`, queued for indexing                                                                       |
+| GET            | `/support/pending?organisationId=`                       | Replies awaiting approval and proposals awaiting review (Approvals page)                                                                                                                            |
+| GET · POST     | `/integrations?organisationId=` · `/integrations`        | Admins; create `{organisationId, kind, name, clientId?, projectId?, config, autoInvestigate?, runAs?}` → `webhookSecret` once                                                                       |
+| PATCH · DELETE | `/integrations/:id`                                      | `{name?, status?, clientId?, config?, autoInvestigate?, runAs?}`; activation needs the credential/secret (and Zoho webhook ID)                                                                      |
+| PUT            | `/integrations/:id/credential`                           | `{credential}`: GitHub `{token}`, Zoho `{clientId, clientSecret, refreshToken}`; stored encrypted                                                                                                   |
+| POST           | `/integrations/:id/webhook-secret` · `/test`             | New secret (shown once) · connection test                                                                                                                                                           |
+| PUT · GET      | `/integrations/:id/routes` · `/deliveries`               | Ordered rules `[{matchField, matchValue, projectId, environmentId?}]` · last 50 deliveries                                                                                                          |
+
+**Webhooks (public, signature-authenticated):** `GET /webhooks/:integrationId` → 200 (Zoho
+validation); `POST /webhooks/:integrationId` with the raw JSON body. GitHub: `X-Hub-Signature-256`,
+`X-GitHub-Event: issues` (opened → ticket; closed/reopened → status), `X-GitHub-Delivery`. Zoho
+Desk: `X-ZDesk-JWT`, `Ticket_Add` events. Generic: `X-Zion-Timestamp`, `X-Zion-Signature:
+sha256=<hex HMAC-SHA256(secret, "timestamp.body")>`, optional `X-Zion-Delivery`, body
+`{id, subject, description?, priority?, reporter?: {name?, email?}, reportedAt?, projectCode?, department?, labels?}`.
+Responses: 200 `{processed, accepted, unmatched, duplicate, ignored}`; 401 bad signature; 404 unknown
+or disabled integration; draft integrations answer 200 and store nothing.
+
 ## Planned endpoints
 
 From the blueprint, §54–57:
 
 - **Phase 2 (deferred):** `/integrations/…` (templates and OAuth upstreams, D-021)
-- **Phase 4:** `/projects/:id/knowledge`, `/projects/:id/knowledge/documents`,
-  `/knowledge/documents/:id[/reindex]`, `/projects/:id/knowledge/search`
-- **Phase 5–7:** tickets, investigations, response drafts, webhooks, agents, agent runs, workflows,
-  reports
+- **Phase 6–7:** agents, agent runs, workflows, reports
 
 Chat responses stream. Long-running investigations and agent runs return job identifiers.

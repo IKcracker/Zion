@@ -611,3 +611,170 @@ Bugs found and fixed while testing:
 A security and functional review of the MVP, as Prompt 5 requires before autonomous work (checklist
 in [MVP_READINESS.md](MVP_READINESS.md)). Then Phase 5 — `feat/ZION-069-support-debugging`:
 tickets, investigation and support integrations.
+
+## Phase 5 — Support and debugging · ZION-069 to ZION-084 · 2026-12-16
+
+Branch `feat/ZION-069-support-debugging`. Tickets now reach Zion from GitHub issues, Zoho Desk or
+any signed webhook. They are routed to a project by explicit rules and, if wanted, investigated
+automatically. An investigation gathers labelled evidence and returns findings that cite it, plus
+proposed code changes, tests and a reply draft. Nothing goes to a customer or a repository until a
+second person approves it, and code changes only ever become draft pull requests.
+
+The blueprint asks for a security and functional review before this phase. The product owner chose
+to start Phase 5 anyway (D-041). Every outward action therefore stays behind a person, and
+autonomous agents remain in Phase 6.
+
+### What was built
+
+- **`@zion/integrations` (ZION-070, 071, 072, 082):**
+  - webhook verification: GitHub HMAC-SHA256, generic HMAC over `timestamp.body` with a five-minute
+    window, Zoho Desk RS256 JWT checked against Zoho's published keys (cached, refetched for an
+    unknown key id), issuer and audience
+  - payload parsing into one ticket shape (GitHub `issues` events, Zoho `Ticket_Add`, generic JSON)
+  - routing rules: first match wins, then a project code sent by the source; otherwise triage
+  - REST clients with fixed hosts, no redirects, timeouts and size caps: GitHub (repository, files,
+    branches, commits, draft pull requests, issue comments) and Zoho Desk (token refresh, comments,
+    replies) (D-042)
+  - `applyChange`: the original snippet must occur exactly once, line endings follow the file, and
+    CI workflow paths and traversal are refused
+- **`@zion/support` (ZION-073–081, 083):**
+  - `runInvestigation`: reads, retrieval and tool calls run as the person under RLS; results are
+    written by the worker; at most 6 rounds and 10 minutes, with the budget checked each round (D-044)
+  - structured output through a submit tool, validated with Zod: evidence must exist and confirmed
+    findings must cite it (D-045)
+  - `classifyTicket`: category, priority, summary, affected systems and missing information, as
+    suggestions only
+  - `deliverDraft`: approved replies only, bound to the approved text hash, idempotent (D-046)
+  - `openPullRequest`: new branch from the default branch, commit, draft pull request, idempotent
+    on retry (D-047)
+  - resolution articles composed from data, without a model call (D-048); job definitions shared
+    by the API and the worker
+- **`@zion/ai`:** tool definitions may carry `simulatedArguments`, so the simulated model can
+  submit structured results offline; `/malformed` exercises the invalid-result path.
+- **Database (ZION-069–083):** migration `support_debugging` (below).
+- **API (ZION-069–083):**
+  - tickets: list with a triage view, create, update, comments, classification
+  - investigations and the Debugging Centre: cancel, retry, evidence notes
+  - replies: edit, submit, withdraw, approve, reject, send
+  - code proposals: edit, approve, reject
+  - resolution articles: draft, edit, publish into "Support resolutions", discard
+  - integrations: credential, webhook secret, test, routes, deliveries
+  - pending decisions for the Approvals page
+  - the public `/webhooks/:id` endpoint
+  - API version 0.6.0
+- **Worker:** `investigation.run` and `ticket.classify` on `ticket-investigation`;
+  `draft.deliver` and `proposal.open_pr` on `integration-sync`; a 5-minute sweep requeues lost
+  work.
+- **Web (ZION-069, 076, 077, 079, 081):**
+  - **Tickets:** open, needs-a-project and all; new ticket form
+  - **Ticket:** description, AI classification with _Apply_, investigations, replies with the full
+    approval flow, comments and history, resolution article, ticket settings with triage
+  - **Investigation:** summary, findings with evidence links, root causes, recommended actions,
+    tests, proposed changes as original/proposed with review and draft-PR status, evidence list,
+    notes
+  - **Debugging Centre:** project, environment, error, stack trace, code, payload, logs,
+    repository file
+  - **Settings → Ticket integrations:** create, credential, secret shown once, routing rules,
+    automatic work, activate, test, delete
+  - **Approvals:** now lists replies and code proposals waiting for a decision
+  - navigation entries **Tickets** and **Debugging**
+- **Tests (ZION-084):** `packages/integrations/src/integrations.test.ts` and
+  `apps/api/src/phase5.test.ts`.
+
+### Database changes
+
+Migration `20261216150000_support_debugging.sql`:
+
+- **Tables:** `integrations`, `private.integration_secrets`, `integration_routes`,
+  `support_tickets`, `ticket_comments`, `ticket_status_history`, `webhook_deliveries`,
+  `investigations`, `investigation_evidence`, `investigation_findings`, `proposed_test_cases`,
+  `code_change_proposals`, `response_drafts`, `resolution_articles`.
+- **Columns:** `ai_usage.purpose` adds `investigation` and `classification`;
+  `ai_usage.investigation_id` was added.
+- **Rules:** RLS and column grants on every table. Guard triggers enforce:
+  - ticket numbering
+  - project moves by triagers only
+  - reply versions, four-eyes approval and the approved text hash
+  - worker-only delivery and pull-request states
+  - immutable published articles
+  - status history and audit
+
+Applied to local Supabase with `supabase migration up`. Details are in
+[DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+
+### Security considerations
+
+See "Added in Phase 5" in [SECURITY.md](SECURITY.md). In short:
+
+- Webhooks are authenticated by signature, deduplicated and routed by explicit rules, never guessed.
+- Secrets are encrypted and shown once, and integration rows are hidden from non-triagers.
+- Investigations are read-only and run with the requesting person's access; customer text is data.
+- AI output is validated and only the worker can write it.
+- A reply needs a different approver, and the approval is bound to the exact text.
+- Code changes become draft pull requests only; Zion never merges.
+
+### Commands and actual results
+
+Test types:
+
+- **Mock tests** use PGlite, the simulated model and an in-memory GitHub.
+- **Live checks** ran against the local stack: Supabase Auth and Postgres, the API, the worker
+  through Redis, and the web app. They used the simulated model and a signed generic webhook; no
+  GitHub or Zoho calls were made.
+
+| Command                                        | Type | Result                                                                  |
+| ---------------------------------------------- | ---- | ----------------------------------------------------------------------- |
+| `pnpm vitest run`                              | mock | 14 files, 54 tests passed                                               |
+| `pnpm vitest run packages/integrations`        | mock | 7/7 (GitHub test vector, generic HMAC, Zoho JWT, routing, code changes) |
+| `pnpm vitest run apps/api/src/phase5.test.ts`  | mock | 6/6 acceptance tests (criteria below)                                   |
+| `pnpm db:check`                                | mock | 3/3 (all six migrations apply on PGlite)                                |
+| `CI=true turbo run lint typecheck`             | —    | 38/38 tasks passed                                                      |
+| `next build` (apps/web)                        | —    | Passed, including the five new routes                                   |
+| `prettier --check .`                           | —    | Passed                                                                  |
+| `supabase migration up` (local stack)          | live | Migration applied                                                       |
+| Support journey script against the local stack | live | 21/21 passed                                                            |
+
+Acceptance criteria (Prompt 5, Phase 5):
+
+| Criterion                                 | Evidence                                                                                                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Incoming ticket triggers an investigation | Signed GitHub and generic webhooks create routed tickets and automatic investigations (mock); the live worker investigated a webhook ticket automatically (live)                |
+| Evidence-based, structured proposal       | Evidence labelled `E1…`; every finding's labels exist; confirmed findings cite evidence; repository file read as evidence; a proposal, tests and usage recorded (mock and live) |
+| Reply draft for approval                  | AI draft created as `draft`; submitted; self-approval and wrong roles refused (403); approved by a manager; text cannot change after approval (mock and live)                   |
+| No unauthorised customer response         | Delivery before approval is skipped; GitHub received exactly the approved text once, with a marker; a repeated job sent nothing (mock)                                          |
+| No unauthorised production change         | The pull request opens only after a reviewer approves; it is a draft on a new branch; the default branch is untouched; no merge call; support role cannot approve (mock)        |
+| Isolation                                 | Another client's developer and another tenant get 404 for the ticket, its comments and its reply; unmatched tickets are visible to triagers only (mock and live)                |
+| Webhook security                          | Bad signature 401, stale timestamp 401, duplicate delivery ignored (mock and live); Zoho JWT issuer, audience, expiry and signature checks (unit)                               |
+
+Bugs found and fixed while testing:
+
+- The investigation's project context used an inner join on clients. Developers cannot see client
+  rows, so investigations failed for them. It now uses a left join, as chat does.
+- Developers cannot read integration rows, so the GitHub pull-request step and the reply channel
+  were skipped for them. A narrow `project_has_github` helper now answers the first question, and
+  the ticket's `source` gives the channel.
+- A retried pull request could apply a change twice when the proposed code contained the original
+  line. The "already applied" check now accounts for that.
+
+### Known limitations
+
+- **GitHub and Zoho Desk were not called for real** (no credentials). Both clients were tested
+  against in-memory fakes only. Zoho's `sendReply` body format and non-US Desk hosts are
+  unverified, so Zoho delivery defaults to a private comment for an agent to send (D-042).
+- **Generic webhooks have no reply channel**; their replies are sent by a person and marked as sent.
+- **Single-file code changes** with exact snippet replacement; no multi-file patches or diffs yet.
+- **Repository evidence is one file per investigation** (≤ 1 MB, named by the person).
+- **No GitHub App or OAuth**: fine-grained personal access tokens per repository.
+- **Ticket attachments are not imported**; Zoho threads and GitHub issue comments after creation
+  are not synchronised (only GitHub close/reopen).
+- **Classification runs only for tickets with a project**; triage tickets are classified after
+  assignment.
+- **No live MCP tool call in the Phase 5 tests**; the read-only filter reuses the Phase 3 policy path
+  and is covered by its tests.
+- **CI:** the branch has not been through CI.
+
+### Next task
+
+The security and functional review that Prompt 5 asks for, now covering Phases 0–5 (checklist in
+[MVP_READINESS.md](MVP_READINESS.md)), with the real GitHub and Zoho connections tried in a sandbox.
+Then Phase 6 — agents and workflows — `feat/ZION-085-agents-workflows`.
