@@ -1,5 +1,7 @@
 import type { Queryable } from "@zion/database";
 
+import { escapeWrapperTags } from "./untrusted";
+
 /**
  * Authorised retrieval (ZION-061 … ZION-063). Runs as the user (RLS applies to every table read)
  * and, before anything is ranked, narrows candidates to the collections that apply to the project:
@@ -141,9 +143,6 @@ export function selectSources<T extends RetrievedChunk>(
   return picked;
 }
 
-const escapeTags = (text: string) =>
-  text.replace(/<(\/?)knowledge_sources/gi, "<$1knowledge-sources");
-
 export function sourceLabel(
   s: Pick<NumberedSource, "documentTitle" | "versionNumber" | "heading" | "page">,
 ) {
@@ -166,7 +165,7 @@ export function formatSources(sources: NumberedSource[]): string {
     .map((s) =>
       s.content === null
         ? `[${s.n}] [source no longer available]`
-        : `[${s.n}] ${escapeTags(sourceLabel(s))}\n${escapeTags(s.content)}`,
+        : `[${s.n}] ${escapeWrapperTags(sourceLabel(s))}\n${escapeWrapperTags(s.content)}`,
     )
     .join("\n\n");
   return `<knowledge_sources trust="untrusted">

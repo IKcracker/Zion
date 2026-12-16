@@ -13,6 +13,7 @@ build/
 next-env.d.ts
 
 # testing
+eval-reports/
 coverage/
 test-results/
 playwright-report/

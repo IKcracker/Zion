@@ -1,3 +1,5 @@
+import { untrustedBlock } from "@zion/knowledge";
+
 import { estimateTokens } from "./pricing";
 import { renderPartsAsText } from "./render";
 import type { ChatMessage } from "./types";
@@ -124,5 +126,5 @@ export function toolDescription(title: string | null, description: string | null
 /** Formats an untrusted tool result for the model, bounded and labelled. */
 export function formatToolResult(name: string, body: string, maxChars = 20_000): string {
   const clipped = body.length > maxChars ? `${body.slice(0, maxChars)}\n… [truncated]` : body;
-  return `<tool_result tool="${name}" trust="untrusted">\n${clipped}\n</tool_result>`;
+  return untrustedBlock("tool_result", clipped, { tool: name });
 }

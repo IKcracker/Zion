@@ -7,6 +7,7 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "start": "tsx src/index.ts",
     "ops": "tsx --env-file-if-exists=../../.env src/ops.ts",
+    "eval": "tsx --env-file-if-exists=../../.env src/evals/cli.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },

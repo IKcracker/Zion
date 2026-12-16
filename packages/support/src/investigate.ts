@@ -12,7 +12,7 @@ import { can, type OrgRole } from "@zion/auth";
 import type { CallerContext, Queryable } from "@zion/database";
 import { HttpError } from "@zion/http";
 import { IntegrationError } from "@zion/integrations";
-import { searchKnowledge, selectSources, sourceLabel } from "@zion/knowledge";
+import { searchKnowledge, selectSources, sourceLabel, untrustedBlock } from "@zion/knowledge";
 import {
   executeTool,
   memberRole,
@@ -109,14 +109,15 @@ function resultText(result: ToolResult | null): string {
   return pieces.join("\n");
 }
 
-function evidenceBlock(evidence: Evidence[]): string {
-  const body = evidence
-    .map(
-      (e) =>
-        `[${e.label}] (${e.kind}) ${e.title}\n${e.content.replace(/<\/?evidence[^>]*>/gi, "")}`,
-    )
+/**
+ * The title and the evidence, all inside one untrusted block: ticket subjects and descriptions are
+ * written by customers, so none of their text sits outside it (D-070).
+ */
+function evidenceBlock(title: string, evidence: Evidence[]): string {
+  const items = evidence
+    .map((e) => `[${e.label}] (${e.kind}) ${e.title.replace(/\s+/g, " ")}\n${e.content}`)
     .join("\n\n");
-  return `<evidence trust="untrusted">\n${body}\n</evidence>`;
+  return untrustedBlock("evidence", `Title: ${title.replace(/\s+/g, " ")}\n\n${items}`);
 }
 
 async function load(deps: SupportDeps, id: string): Promise<InvestigationRow | undefined> {
@@ -196,11 +197,15 @@ interface Gathered {
   evidence: Evidence[];
   tools: Map<string, ToolContext>;
   toolDefs: ToolDefinition[];
-  ticketText: string;
 }
 
 /** Everything is read as the person: their project access, knowledge visibility and tool policy. */
-async function gather(deps: SupportDeps, inv: InvestigationRow, caller: CallerContext) {
+async function gather(
+  deps: SupportDeps,
+  inv: InvestigationRow,
+  caller: CallerContext,
+  firstLabel: number,
+) {
   return deps.db.asUser(caller, async (tx) => {
     const role = await memberRole(tx, inv.organisationId);
     if (!role || !can(role, "tickets.investigate")) {
@@ -249,7 +254,7 @@ async function gather(deps: SupportDeps, inv: InvestigationRow, caller: CallerCo
 
     const evidence: Evidence[] = [];
     const push = (e: Omit<Evidence, "label">) =>
-      evidence.push({ ...e, label: `E${evidence.length + 1}`, content: clip(e.content) });
+      evidence.push({ ...e, label: `E${firstLabel + evidence.length}`, content: clip(e.content) });
 
     let ticketText = inv.title;
     if (inv.ticketId) {
@@ -371,7 +376,6 @@ async function gather(deps: SupportDeps, inv: InvestigationRow, caller: CallerCo
         evidence,
         tools,
         toolDefs,
-        ticketText,
       } as Gathered,
     };
   });
@@ -581,14 +585,23 @@ export async function runInvestigation(
   ]);
   const caller: CallerContext = { userId: inv.requestedBy, requestId: `investigation:${inv.id}` };
   const signal = AbortSignal.timeout(RUN_TIMEOUT_MS);
+  // A retry (provider outage, worker restart) starts over: evidence from an earlier attempt is
+  // replaced, and notes people added stay, numbered before the new evidence (D-070).
+  const kept = await deps.privileged.query<{ n: number }>(
+    `with gone as (delete from public.investigation_evidence where investigation_id = $1 and added_by is null)
+     select coalesce(max(substring(label from 2)::int), 0)::int as n
+     from public.investigation_evidence where investigation_id = $1 and added_by is not null`,
+    [inv.id],
+  );
+  const firstLabel = Number(kept.rows[0]?.n ?? 0) + 1;
 
   try {
-    const { resolved, gathered } = await gather(deps, inv, caller);
+    const { resolved, gathered } = await gather(deps, inv, caller, firstLabel);
     const repo = await repositoryEvidence(deps, inv);
     if (repo)
       gathered.evidence.push({
         ...repo,
-        label: `E${gathered.evidence.length + 1}`,
+        label: `E${firstLabel + gathered.evidence.length}`,
         content: clip(repo.content),
       });
     for (const e of gathered.evidence) await addEvidence(deps, inv, e);
@@ -611,11 +624,11 @@ export async function runInvestigation(
       parts: [
         {
           type: "text",
-          text: `${evidenceBlock(gathered.evidence)}\n\nInvestigate: ${inv.title}\n\n${
+          text: `${evidenceBlock(inv.title, gathered.evidence)}\n\nInvestigate the problem described in the evidence above. ${
             gathered.tools.size > 0
               ? `You may read with these tools: ${[...gathered.tools.keys()].join(", ")}.`
               : "No tools are available; work from the evidence."
-          }\n\n${gathered.ticketText.slice(0, 2000)}`,
+          }`,
         },
       ],
     };
@@ -726,7 +739,7 @@ export async function runInvestigation(
           call.name,
           call.arguments,
         );
-        const label = `E${labels.size + 1}`;
+        const label = `E${firstLabel + labels.size}`;
         labels.add(label);
         await addEvidence(deps, inv, {
           label,

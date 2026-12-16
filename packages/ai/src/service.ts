@@ -19,6 +19,7 @@ import {
   type NumberedSource,
   type QueryEmbedding,
   type RetrievedChunk,
+  untrustedBlock,
 } from "@zion/knowledge";
 import { aiProviderContext, boundJson, redactText, redactValue, type Vault } from "@zion/security";
 
@@ -284,8 +285,7 @@ export interface PreparedTurn {
 }
 
 function attachmentText(a: { fileName: string; mediaType: string; content: string }): string {
-  const name = a.fileName.replace(/["<>]/g, "_");
-  return `<attachment name="${name}" type="${a.mediaType}" trust="untrusted">\n${a.content}\n</attachment>`;
+  return untrustedBlock("attachment", a.content, { name: a.fileName, type: a.mediaType });
 }
 
 function toChatMessage(
