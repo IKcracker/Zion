@@ -1353,3 +1353,109 @@ The review used a temporary organisation and account in local Supabase, created 
 and deleted afterwards with an `organisation.purged` audit entry.
 
 Still not run: a real AI model; an automated accessibility audit; CI.
+
+## Phase 9 — Launch readiness and product design · ZION-122 to ZION-128 · 2026-12-16
+
+Branch `feat/ZION-122-launch-readiness`. Phase 9 is not part of the blueprint's plan. It has two
+halves:
+
+- Getting the services ready for a staging deployment (D-073).
+- After the owner judged the interface "looks like a demo", a redesign to a written brief
+  (D-074).
+
+Nothing was deployed.
+
+### What was built
+
+**Launch readiness:**
+
+- **Shared rate limits (ZION-122):** `createSharedRateLimiter` (`packages/http`) counts in Redis
+  with an atomic Lua counter and falls back to per-instance counting when Redis is away. The API
+  limits each signed-in person and, new, each client address on routes without a session.
+- **Metrics (ZION-123):** `GET /metrics` in Prometheus text on every backend, only with
+  `METRICS_TOKEN`. It covers request counts and durations by route pattern, process health, and
+  queue depth from the worker.
+- **Container images (ZION-124):** one `Dockerfile`, four targets. Nothing secret is built in,
+  the services run as `node`, and they hold production dependencies only (2.34 GB → 1.14 GB).
+- **Preflight (ZION-125):** `ops preflight --target staging|production` checks configuration,
+  database and Redis before traffic. `TRUST_PROXY_HOPS` (default 0) sets how many proxies to
+  trust.
+- **CI (ZION-126):** Node from `.nvmrc`, `pnpm audit --prod`, and an `images` job that builds all
+  four targets and never pushes.
+- **Accessibility audit (ZION-127):** `scripts/a11y/audit.mjs` drives headless Chrome over the
+  DevTools protocol and runs axe-core's WCAG 2.2 A/AA rules on every page, in light or dark mode
+  and at desktop or phone width. It also flags pages wider than the screen and console errors.
+  Scrolling regions gained names and keyboard focus (`scrollRegion`).
+
+**Design system and UI/UX (ZION-128):**
+
+- **Tokens** follow the brief (zinc neutrals, indigo accent, Geist), with accessible text
+  variants. New tokens: `sidebar`, `surface-raised`, `faint`, `brand`, `border-strong`.
+- **New primitives in `packages/ui`:** DropdownMenu, Tooltip, Sheet and Kbd (shadcn on Radix).
+  StatusBadge became a neutral chip with a coloured dot; Card, Button and the form controls were
+  restyled.
+- **Shell:**
+  - The sidebar collapses to an icon rail (Ctrl/⌘ B) and holds the organisation switcher menu,
+    search (the command palette, Ctrl/⌘ K) and the brief's five navigation groups, which fold.
+  - The header holds the breadcrumb, an approvals indicator, the notifications bell and the
+    account menu.
+  - On phones the navigation opens as a Radix sheet.
+- **Overview** rebuilt from live data: a metric strip (clients, projects, MCP health, tickets,
+  approvals, agent runs, AI spend against budget), Needs attention, a projects table, quick
+  actions, integration health and recent activity.
+- **AI Workspace** in three panels: conversation history with search; the conversation with a
+  composer pinned to the bottom; a context panel you can hide (project and environment, model,
+  pending actions, retrieved knowledge, tool timeline, usage).
+- **Shared page patterns:**
+  - Smaller page headers.
+  - `ViewTabs` segmented tabs (used on Support Tickets).
+  - `Panel`.
+  - A quiet header band on tables.
+  - Page titles that match the navigation (MCP Manager, Knowledge base, AI agents, Execution
+    logs).
+- **Marketing:**
+  - Brand tagline ("Intelligence across every system.").
+  - A shared page hero on Features, Integrations, Pricing and Docs.
+  - Features shown as panels.
+  - The illustration's labels match the product.
+- **Documentation:** `DESIGN_SYSTEM.md` was rewritten. `UI_UX_SPECIFICATION.md`,
+  `COMPONENT_LIBRARY.md`, `SCREEN_INVENTORY.md` and `USER_FLOWS.md` are new.
+
+### Database changes
+
+None.
+
+### Security considerations
+
+- **Dashboard and AI Workspace data:** every new figure and panel reads existing API endpoints
+  under the viewer's scope (membership checks plus row-level security). A source the viewer
+  cannot read hides its figure. The AI context panel uses only the conversation's own history.
+- **Sign-out from the account menu:** it submits the existing server action through a form kept
+  outside the menu.
+- **Limits and metrics:** the rate-limit fallback keeps limits in force while Redis is down.
+  `/metrics` is token-gated and its labels never carry identifiers.
+- **Images and CI:** no secrets are built into the images, and CI builds images without pushing
+  them.
+
+### Tests and checks (actually run)
+
+| Check                                                                   | Result                                                                                                                                                                 |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full unit and integration run after the launch-readiness changes        | 102 passed, 1 failed (config defaults missed `TRUST_PROXY_HOPS`). Fixed; the config tests then passed 2/2. The owner stopped the final full re-run to focus on design. |
+| `@zion/web` typecheck, `@zion/web` and `@zion/ui` lint, Prettier        | Pass                                                                                                                                                                   |
+| `turbo run lint typecheck build` (whole repository, after the redesign) | 47/47 tasks                                                                                                                                                            |
+| Accessibility audit, dark, 30 signed-in pages                           | 0 WCAG A/AA violations                                                                                                                                                 |
+| Accessibility audit, light, 10 public pages                             | 0 violations                                                                                                                                                           |
+| Accessibility audit, light, signed-in pages                             | Run before the last fix. The only rule hit was the switcher and avatar names (fixed, then confirmed in the dark run).                                                  |
+| Screenshots                                                             | Desktop dark and light; 390px phone (no page wider than the screen)                                                                                                    |
+
+### Known limitations
+
+- **Screens still to build:** the ones marked Planned in `docs/SCREEN_INVENTORY.md`.
+- **Client-side data views:** TanStack Table, Recharts, React Flow and Monaco are not installed
+  yet (D-074).
+- **Header switchers:** there is no project or environment switcher in the header yet. The
+  project and environment show on the AI Workspace and on project pages.
+- **Container images:** the last Dockerfile change (direct tsx and next commands) has not been
+  smoke-tested in a container.
+- **CI:** the branch has not run through CI.

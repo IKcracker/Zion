@@ -1,6 +1,6 @@
 # Development plan
 
-114 issues in 8 phases (blueprint Part 17), plus Phase 8 (ZION-115 to ZION-121, D-068). Status: ✅ done · 🟡 partial · ⬜ not started.
+114 issues in 8 phases (blueprint Part 17), plus Phase 8 (ZION-115 to ZION-121, D-068) and Phase 9 (ZION-122 to ZION-128, D-073, D-074). Status: ✅ done · 🟡 partial · ⬜ not started.
 Each phase gets a branch `feat/ZION-<first issue>-<slug>`, a PR into `main`, and an entry in
 [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md). The next phase starts only after acceptance and
 review. The timeline is illustrative, not a commitment.
@@ -248,3 +248,25 @@ Acceptance: the review is recorded with every finding fixed or accepted, and the
 system checks pass 44/44 in CI. Both are covered by `apps/api/src/evals/evals.test.ts` and the
 migration tests, and the database fixes were applied to local Supabase and checked there. Still
 owed: a real-model evaluation and the owner's sign-off on the review.
+
+## Phase 9 — Launch readiness and product design · `feat/ZION-122-launch-readiness`
+
+Not in the blueprint's plan. It prepares staging (D-073) and turns the interface into a
+consistent product design (D-074), before the launch gates in D-066.
+
+| Issue    | Title                                      | Status |
+| -------- | ------------------------------------------ | ------ |
+| ZION-122 | Shared rate limits, public-route limits    | ✅     |
+| ZION-123 | Metrics endpoint and queue gauges          | ✅     |
+| ZION-124 | Container images                           | 🟡 (1) |
+| ZION-125 | Deployment preflight                       | ✅     |
+| ZION-126 | CI: Node version, dependency audit, images | 🟡 (2) |
+| ZION-127 | Automated accessibility audit              | ✅     |
+| ZION-128 | Design system and UI/UX redesign           | 🟡 (3) |
+
+(1) The images build (1.14 GB each for the services). The last change, running tsx and next
+directly as the `node` user, has not been smoke-tested in a container. (2) The workflow is
+written but has not run on GitHub yet. (3) The shell, Overview, AI Workspace, marketing pages and
+design documentation are done. The screens marked Planned in `docs/SCREEN_INVENTORY.md` are not
+(three-panel Support inbox, MCP wizard, Tasks, Repositories, code diff, workflow canvas,
+analytics).

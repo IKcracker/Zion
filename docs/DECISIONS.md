@@ -793,3 +793,49 @@ route uses, so a note added during a run cannot take the label the worker was ab
 escaped, opening tags included. The cost is that source code such as `<input>` or `<Ticket>`
 reads `&lt;input` to the model. The prompt now says so, and when a proposed code change was
 copied in the escaped form, delivery matches it against the real file in its real form.
+
+## D-073 — Launch readiness: shared limits, metrics, proxies, images · Accepted · 2026-12-16
+
+**Rate limits are shared through Redis and fail open to per-instance counting.** The per-person
+limit (ZION-111) and a new per-address limit on routes without a session
+(`API_PUBLIC_RATE_LIMIT_PER_MINUTE`: webhooks, public plans, sign-up checks) count in Redis, so
+they hold across API instances. When Redis is slow or away, each instance counts in memory and
+logs a warning at most once a minute. A Redis outage must not take the API down. Edge limits at
+the load balancer or CDN stay the first line (LAUNCH_RUNBOOK).
+
+**`/metrics` exists only with a token.** Prometheus text with request counts and durations by
+route pattern (never by URL, so no record ids or tenant names), process health and queue depth
+for the worker. Without `METRICS_TOKEN` the route is not registered. A wrong token gets the same
+404 as a missing route, so the endpoint cannot be discovered.
+
+**Proxy trust is explicit.** `TRUST_PROXY_HOPS` (default 0) is the number of proxies in front of a
+service. With 0 the socket address is the client. Trusting every hop would let a client choose
+its own address and escape the per-address limit.
+
+**Images:** one Dockerfile with four targets. Nothing secret is built in. Each image installs only
+its own apps' production dependencies, runs as `node` and starts tsx or next directly. CI builds
+the images and never pushes them. Nothing is deployed without the owner's authorisation.
+
+## D-074 — Design system and UI/UX redesign · Accepted · 2026-12-16
+
+The owner judged the interface not ready to launch ("looks like a demo") and supplied a design
+brief: about 70% Linear, 15% Vercel and 15% Claude, with given dark and light palettes and Geist.
+The brief is recorded in `docs/DESIGN_SYSTEM.md` and `docs/UI_UX_SPECIFICATION.md`.
+
+- **Palette:** the brief's palette is adopted. Where a brief colour misses WCAG AA as small text
+  (light accent, success, warning; dark muted), the text token uses the next darker step and the
+  brief value stays for rings, tints and dots. Separate `primary` (text) and `brand` (fill)
+  tokens are needed because no single indigo passes both ways in dark mode.
+- **Shell:** collapsible sidebar, organisation switcher, command palette, breadcrumb,
+  approvals and notification indicators, account menu. Menus, tooltips and the mobile sheet use
+  Radix through shadcn-style primitives in `packages/ui`. Radix was already a dependency, so
+  nothing new was installed.
+- **Navigation:** the brief's five groups, listing only screens that exist. Tasks, Repositories,
+  Security and System Health stay out until they are built (no dead links).
+- **Overview:** a metric strip and panels built from live API data. A source the viewer cannot
+  read hides its figure rather than showing zero.
+- **AI Workspace:** a three-panel layout with a context panel built only from the conversation's
+  own history.
+- **Libraries not added yet:** TanStack Table, React Hook Form, Recharts, React Flow, Monaco and
+  the Vercel AI SDK, each until its screen is built (UI_UX_SPECIFICATION §10). The AI SDK would
+  duplicate the provider abstraction.

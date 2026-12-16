@@ -1,68 +1,113 @@
 # Design system
 
-Direction: a premium enterprise developer platform, in the spirit of Linear, GitHub, Vercel and
-Stripe. Desktop-first responsive shell, compact searchable tables, clear inline validation, Lucide
-icons, simple charts, minimal purposeful motion, subtle borders and shadows, light and dark modes.
+Zion should look like a premium, enterprise-grade platform for technology teams. The target
+blend is roughly 70% Linear (density, quiet chrome, keyboard first), 15% Vercel (bordered panels,
+metric strips, monochrome surfaces) and 15% Claude (a calm conversation column and a soft
+composer). Zion keeps its own identity: an indigo Z mark, indigo used sparingly as the accent,
+and zinc neutrals.
 
-## Tokens (working brand choices, subject to review)
+Avoid generic admin templates, big gradients, oversized cards, nested rounded boxes and
+decoration with no purpose. Prefer compact tables and bordered panels to grids of cards.
 
-Defined once in `packages/ui/src/styles/globals.css` and exposed as Tailwind v4 colours through `@theme`.
+Related documents: [UI_UX_SPECIFICATION.md](UI_UX_SPECIFICATION.md) (shell and screens),
+[COMPONENT_LIBRARY.md](COMPONENT_LIBRARY.md) (components), [SCREEN_INVENTORY.md](SCREEN_INVENTORY.md)
+(every route) and [USER_FLOWS.md](USER_FLOWS.md) (journeys).
 
-| Token              | Light     | Dark      | Tailwind class               |
-| ------------------ | --------- | --------- | ---------------------------- |
-| `primary`          | `#6366F1` | `#818CF8` | `bg-primary`, `text-primary` |
-| `background`       | `#F8FAFC` | `#09090B` | `bg-background`              |
-| `surface`          | `#FFFFFF` | `#111113` | `bg-surface`                 |
-| `foreground`       | `#0F172A` | `#FAFAFA` | `text-foreground`            |
-| `muted`            | `#F1F5F9` | `#1C1C1F` | `bg-muted`                   |
-| `muted-foreground` | `#64748B` | `#A1A1AA` | `text-muted-foreground`      |
-| `border`           | `#E2E8F0` | `#27272A` | `border-border`              |
-| `success`          | `#16A34A` | `#22C55E` | `text-success`               |
-| `warning`          | `#D97706` | `#F59E0B` | `text-warning`               |
-| `destructive`      | `#DC2626` | `#EF4444` | `text-destructive`           |
+## Tokens
 
-Dark mode follows the OS preference. Adding the `dark` class to `<html>` forces dark and `light`
-forces light. The `dark:` variant targets the `.dark` class. Fonts are Geist Sans and Geist Mono,
-loaded with `next/font`.
+Tokens are defined once in `packages/ui/src/styles/globals.css`, and `@theme` exposes them as
+Tailwind v4 colours. Components use semantic names only, never raw hex values.
 
-## Components (`@zion/ui`)
+| Token              | Light     | Dark      | Use                                                     |
+| ------------------ | --------- | --------- | ------------------------------------------------------- |
+| `background`       | `#FAFAFA` | `#09090B` | Page background                                         |
+| `sidebar`          | `#F7F7F8` | `#0F0F11` | Sidebar, AI rails, context panels                       |
+| `surface`          | `#FFFFFF` | `#18181B` | Panels, cards, inputs                                   |
+| `surface-raised`   | `#FFFFFF` | `#202024` | Menus, tooltips, popovers                               |
+| `muted`            | `#F4F4F5` | `#232327` | Hover and selected rows, chips, user chat bubbles       |
+| `foreground`       | `#18181B` | `#FAFAFA` | Primary text                                            |
+| `muted-foreground` | `#52525B` | `#A1A1AA` | Secondary text (meets AA on every surface)              |
+| `faint`            | `#71717A` | `#71717A` | Muted text: icons, dots and large text only (see below) |
+| `border`           | `#E4E4E7` | `#27272A` | Dividers, panel outlines                                |
+| `border-strong`    | `#D4D4D8` | `#3F3F46` | Hover outlines, focused composer                        |
+| `primary`          | `#4F46E5` | `#818CF8` | Accent as text, icons and tints                         |
+| `brand`            | `#4F46E5` | `#5B5BD6` | Solid accent fill that carries white text               |
+| `ring`             | `#6366F1` | `#818CF8` | Focus rings                                             |
+| `success`          | `#15803D` | `#34D399` | Success text and dots                                   |
+| `warning`          | `#B45309` | `#FBBF24` | Warning text and dots                                   |
+| `destructive`      | `#B91C1C` | `#F87171` | Errors, destructive actions                             |
 
-Import from `@zion/ui/components/<name>`, using shadcn/ui conventions (`cn`, `cva`, `data-slot`,
-Radix `Slot` for `asChild`). `packages/ui/components.json` lets the shadcn CLI add components here.
+**Accessible variants.** The brief's light accent (`#6366F1`), success (`#16A34A`), warning
+(`#D97706`) and error (`#DC2626`) colours measure under 4.5:1 as small text on white. The text
+tokens therefore use the next darker step. `#6366F1` stays as the focus ring and in tints. In
+dark mode no single indigo reaches 4.5:1 both as text on the page and behind white text, so
+`primary` (`#818CF8`) and `brand` (`#5B5BD6`) are separate tokens. `faint` (`#71717A`) falls
+below 4.5:1 on dark surfaces, so it never carries body text. `scripts/a11y/audit.mjs` checks
+every page in both schemes.
 
-| Component     | Status  | Notes                                                                                                       |
-| ------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
-| `Button`      | Phase 0 | Variants: default, destructive, outline, secondary, ghost, link. Sizes: sm, default, lg, icon               |
-| `Card` family | Phase 0 | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`. `min-w-0`, so it never widens its grid |
-| `StatusBadge` | Phase 0 | Tones: success, warning, error, neutral, info. Always pass a text label                                     |
+Dark mode follows the OS. Adding `dark` to `<html>` forces dark and `light` forces light. The
+`dark:` variant targets `.dark`.
 
-Planned (blueprint §61): AppShell, Organisation/Project/Environment switchers, SidebarNavigation,
-TopNavigation, PageHeader, Breadcrumbs, DataTable, FilterBar, SearchCommand, EmptyState, ErrorState,
-LoadingSkeleton, PermissionDenied, MetricCard, ActivityTimeline, ConnectionHealthCard, MCPToolTable,
-ToolPermissionEditor, CredentialInput, AIChatPanel, AIMessage, ToolExecutionCard, CodeDiffViewer,
-ApprovalRequestCard, DocumentUploader, AgentConfigurationForm, WorkflowCanvas, ExecutionTimeline,
-UsageMeter, ConfirmationDialog, AuditLogViewer.
+## Typography
+
+- **Fonts:** Geist Sans for the interface and Geist Mono for code, IDs and keys, both loaded
+  with `next/font`.
+- **App scale:**
+  - Page title `text-xl` semibold.
+  - Panel title `text-sm` medium.
+  - Body and table text `text-[13px]` to `text-sm`.
+  - Meta text `text-xs`.
+  - The largest heading in the app is the `text-2xl` metric value.
+- **Marketing scale:** hero `text-4xl` to `text-7xl` and section headings `text-3xl` to
+  `text-4xl`. Only the marketing site uses large type.
+- **Numbers:** `tabular-nums` on every metric, count, price, token total and duration.
+- **Wrapping:** headings use `text-wrap: balance`, paragraphs `pretty`.
+
+## Spacing, radius, elevation
+
+- **Density:**
+  - Navigation rows 30px.
+  - Table rows about 40px (`py-2.5`).
+  - Panel title rows 44px.
+  - Header 48px.
+  - Page padding 24–32px.
+- **Radius:**
+  - `rounded-md` for controls and rows.
+  - `rounded-lg` for panels, cards and menus.
+  - `rounded-2xl` for the chat composer and chat bubbles only.
+- **Elevation:** borders separate things; shadows are reserved for floating layers.
+  - `shadow-card` is almost invisible and sits under inputs and buttons.
+  - `shadow-elevated` is for menus and the composer.
+  - `shadow-float` is for dialogs.
+- **Motion:** 150–200 ms colour and opacity transitions, and a 200 ms sidebar width transition.
+  `prefers-reduced-motion` turns all of it off.
+
+## Patterns
+
+- **Panel** (`components/panel.tsx`): a bordered section with a slim title row, an optional
+  description and a "View all" link. Rows or a table go inside, separated by `divide-y`. Use it
+  on overview pages in place of separate cards.
+- **Metric strip:** the key figures in one bordered strip with 1px dividers. Each figure is a
+  link with an icon, label, value, note and an optional budget meter. A source that is not
+  available hides its figure; it never shows a made-up zero.
+- **Status chip** (`StatusBadge`): a neutral chip with a coloured dot. The label carries the
+  meaning; errors also turn the chip red. Production environments always show a red
+  "Production" chip.
+- **View tabs** (`ViewTabs`): a segmented control of link tabs, so a view is a shareable URL.
+- **Tables:** a quiet header band (`bg-muted/40`), 13px rows and a hover tint. The first column
+  links to the record. Columns of lesser importance are hidden on small screens.
+- **Empty states:** one sentence plus the next action, inside the panel or page where the data
+  would have been.
 
 ## Rules
 
 - Every data view has loading, empty, error, permission-denied, success and responsive states.
-- No fake buttons, non-functional forms or hardcoded production metrics. Synthetic data only in
-  fixtures and tests.
+- No fake buttons, non-functional forms or hardcoded production metrics. Synthetic data appears
+  only in fixtures, tests and the marketing illustration, which is labelled as example data.
 - Colour is never the only signal; pair it with text or an icon.
-- Uncached data renders inside `<Suspense>` with a skeleton that matches the final layout (Cache
-  Components).
-
-## Workspace shell (Phase 8 final check)
-
-- **Navigation** (`apps/web/components/workspace-nav.tsx`) is grouped: Dashboard, then Delivery,
-  AI, Oversight and Organisation. The sidebar is sticky and scrolls on its own.
-- **Badges** show approvals waiting for a decision and unread notifications. The counts come from
-  `GET /organisations/:orgId/attention` and cover only what the signed-in person can see. A badge
-  always carries a screen-reader hint ("waiting for a decision", "unread").
-- **Small screens** get a Menu button that opens the same navigation as a modal sheet
-  (`mobile-menu.tsx`, a native `<dialog>`: focus trap, Escape, backdrop). It replaces the
-  sideways-scrolling strip of eighteen links.
-- **Dashboard** leads with what is waiting: approvals, open tickets, running investigations and
-  unread notifications. A card is outlined in the warning colour only when its number is above
-  zero and someone needs to act.
-- **Wording:** a project whose health was never set says "Health not set", not "Unknown".
+- Uncached data renders inside `<Suspense>` with a skeleton shaped like the final layout. With
+  Cache Components on, a client component that reads the URL (`useParams`, `usePathname`) also
+  needs its own `<Suspense>` boundary.
+- Touch targets are at least 44px on coarse pointers (a global rule in `globals.css`).
+- Every icon-only control has an accessible name. When a control shows text, that text is part
+  of its name (WCAG 2.5.3); don't override it with an unrelated `aria-label`.

@@ -39,12 +39,13 @@ served separately by `apps/mcp-gateway`.
 
 ## Implemented endpoints
 
-| Method | Path            | Service      | Purpose                                                                                        |
-| ------ | --------------- | ------------ | ---------------------------------------------------------------------------------------------- |
-| GET    | `/health`       | all backends | Liveness: `{service, status, version, uptimeSeconds}`                                          |
-| GET    | `/health/ready` | all backends | Readiness: per-dependency `ok \| error \| not_configured`; 503 when any configured check fails |
-| GET    | `/api/v1`       | api          | API identity: `{name, apiVersion, version}`                                                    |
-| GET    | `/health`       | web          | Frontend liveness                                                                              |
+| Method | Path            | Service      | Purpose                                                                                                      |
+| ------ | --------------- | ------------ | ------------------------------------------------------------------------------------------------------------ |
+| GET    | `/health`       | all backends | Liveness: `{service, status, version, uptimeSeconds}`                                                        |
+| GET    | `/health/ready` | all backends | Readiness: per-dependency `ok \| error \| not_configured`; 503 when any configured check fails               |
+| GET    | `/metrics`      | all backends | Prometheus text; only when `METRICS_TOKEN` is set and sent as `Authorization: Bearer`, otherwise 404 (D-073) |
+| GET    | `/api/v1`       | api          | API identity: `{name, apiVersion, version}`                                                                  |
+| GET    | `/health`       | web          | Frontend liveness                                                                                            |
 
 ### Phase 1 (`/api/v1`, all require `Authorization: Bearer <Supabase access token>`)
 

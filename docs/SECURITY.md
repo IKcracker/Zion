@@ -293,3 +293,16 @@ Still open before launch (D-066):
 ## Reporting
 
 Report suspected vulnerabilities privately to the repository owner. Do not open public issues.
+
+## Launch readiness controls (Phase 9, D-073)
+
+- Rate limits: per person and per client address (routes without a session), counted in Redis
+  across instances, per instance when Redis is away. Edge limits are still required.
+- `/metrics` is served only with `METRICS_TOKEN`. A wrong or missing token gets a 404. Labels are
+  route patterns and status codes, never ids, tenant names or URLs.
+- `TRUST_PROXY_HOPS` must equal the real number of proxies. Too high lets clients spoof their
+  address; too low lumps every client into the proxy's address.
+- Container images carry no secrets, run as the `node` user and hold only production
+  dependencies. CI builds them but never pushes them.
+- `pnpm --filter @zion/api ops preflight --target staging|production` checks a staging or production configuration, the database and Redis
+  before traffic. It reports problems without printing values.
