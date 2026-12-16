@@ -75,6 +75,7 @@ export function simulatedInvestigation(input: {
         : [],
     testCases: ["Create a record without the identifier and expect a validation error."],
     missingInformation: tools.length === 0 ? ["The failing record's ID."] : [],
+    conflicts: [],
     customerResponseDraft: input.hasTicket
       ? "Thank you for reporting this. Our investigation points to a missing value in the record creation step. We are reviewing a correction and will test it before releasing it."
       : undefined,

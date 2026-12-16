@@ -644,9 +644,10 @@ export async function knowledgeRoutes(app: FastifyInstance, deps: ApiDeps) {
         projectId: string;
         status: string;
         proposedBy: string | null;
+        editedBy: string | null;
       }>(
         tx,
-        "select id, organisation_id, project_id, status, proposed_by from public.project_memories where id = $1",
+        "select id, organisation_id, project_id, status, proposed_by, edited_by from public.project_memories where id = $1",
         [id],
       ),
       "Memory",
@@ -770,15 +771,16 @@ export async function knowledgeRoutes(app: FastifyInstance, deps: ApiDeps) {
           if (!(await canManageProject(tx, memory.projectId))) {
             throw forbidden("Only project managers and admins can review project memory.");
           }
-          // Four eyes: a fact is verified by someone other than its proposer (admins excepted).
+          // Four eyes: a fact is verified by someone other than whoever proposed or last edited it
+          // (admins excepted; A-4, D-070).
           const role = await requireMember(tx, memory.organisationId);
           if (
             action === "verify" &&
-            memory.proposedBy === caller.userId &&
+            (memory.proposedBy === caller.userId || memory.editedBy === caller.userId) &&
             role !== "owner" &&
             role !== "admin"
           ) {
-            throw forbidden("Someone else needs to verify a fact you proposed.");
+            throw forbidden("Someone else needs to verify a fact you proposed or edited.");
           }
           await tx.query(
             "update public.project_memories set status = $2, review_note = $3 where id = $1",

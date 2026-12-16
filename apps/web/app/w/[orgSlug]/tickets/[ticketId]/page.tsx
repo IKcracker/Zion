@@ -36,6 +36,7 @@ import {
   PRIORITY_TONE,
   SOURCE_LABEL,
   TICKET_STATUS_TONE,
+  webLink,
 } from "@/lib/format";
 import type { Project, TicketDetail } from "@/lib/types";
 
@@ -89,12 +90,12 @@ async function TicketView({ params }: Pick<Props, "params">) {
               "No project yet"
             )}
             {t.environmentName && ` · ${t.environmentName}`} · {SOURCE_LABEL[t.source]}
-            {t.externalUrl ? (
+            {webLink(t.externalUrl) ? (
               <>
                 {" "}
                 <a
                   className="text-primary hover:underline"
-                  href={t.externalUrl}
+                  href={webLink(t.externalUrl)}
                   target="_blank"
                   rel="noreferrer"
                 >

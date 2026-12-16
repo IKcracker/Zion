@@ -145,6 +145,17 @@ export async function organisationRoutes(app: FastifyInstance, { db }: ApiDeps) 
       await scoped(request, async (tx) => {
         const role = await requireMember(tx, id);
         if (!isAdminRole(role)) requirePermission(role, "members.manage");
+        // Retention decides when history is deleted, so only an owner changes it (A-5, D-070).
+        if (input.retentionDays !== undefined && role !== "owner") {
+          const current = await one<{ retentionDays: number }>(
+            tx,
+            "select retention_days from public.organisations where id = $1",
+            [id],
+          );
+          if (current?.retentionDays !== input.retentionDays) {
+            throw forbidden("Only an owner can change data retention.");
+          }
+        }
         const { clause, values } = updateSet(
           input,
           [

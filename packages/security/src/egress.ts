@@ -35,11 +35,11 @@ const BLOCKED_V4 = [
   ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16],
   ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const;
-// IPv4-mapped (::ffff:0:0/96) and NAT64 (64:ff9b::/96) are blocked outright: both can smuggle a
-// private IPv4 address inside an IPv6 literal.
+// IPv4-compatible (::/96), IPv4-mapped (::ffff:0:0/96) and NAT64 (64:ff9b::/96) are blocked
+// outright: each can smuggle a private IPv4 address inside an IPv6 literal.
 // prettier-ignore
 const BLOCKED_V6 = [
-  ["::", 128], ["::1", 128], ["::ffff:0:0", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48],
+  ["::", 96], ["::1", 128], ["::ffff:0:0", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48],
   ["100::", 64], ["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["fc00::", 7], ["fe80::", 10],
   ["fec0::", 10], ["ff00::", 8],
 ] as const;

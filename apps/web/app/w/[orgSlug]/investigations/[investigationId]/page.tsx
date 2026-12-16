@@ -50,6 +50,7 @@ interface ResultView {
     approvalRequired: boolean;
   }[];
   missingInformation?: string[];
+  conflicts?: { description: string; evidenceIds: string[] }[];
 }
 
 const EVIDENCE_LABEL: Record<string, string> = {
@@ -189,6 +190,21 @@ async function InvestigationView({ params }: Pick<Props, "params">) {
                       <span className="font-medium">{a.title}</span> — {a.description}{" "}
                       <span className="text-xs text-muted-foreground">
                         ({label(a.riskLevel)} risk{a.approvalRequired ? ", needs approval" : ""})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {!!result.conflicts?.length && (
+              <div>
+                <p className="font-medium">Conflicting evidence</p>
+                <ul className="list-disc pl-5">
+                  {result.conflicts.map((c) => (
+                    <li key={c.description}>
+                      {c.description}{" "}
+                      <span className="text-xs text-muted-foreground">
+                        ({c.evidenceIds.join(", ")})
                       </span>
                     </li>
                   ))}

@@ -355,6 +355,20 @@ export async function supportRoutes(app: FastifyInstance, deps: ApiDeps) {
     const caller = callerOf(request);
     const result = await scoped(request, async (tx) => {
       const before = await loadTicket(tx, id);
+      // A ticket is assigned only to an active member of its own workspace (A-8, D-070).
+      if (input.assignedTo) {
+        const member = await one(
+          tx,
+          "select 1 from public.organisation_members where organisation_id = $1 and user_id = $2 and status = 'active'",
+          [before.organisationId, input.assignedTo],
+        );
+        if (!member)
+          throw new HttpError(
+            400,
+            "BAD_REQUEST",
+            "The assignee is not a member of this workspace.",
+          );
+      }
       const moving = input.projectId !== undefined && input.projectId !== before.projectId;
       // An environment belongs to one project; moving the ticket clears it unless a new one is given.
       const patch =

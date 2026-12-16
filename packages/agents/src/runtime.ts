@@ -520,6 +520,7 @@ async function callTool(
     deps.privileged,
     run.organisationId,
     caller.requestId!,
+    { requestedBy: caller.userId, toolId: tool?.id ?? null, channel: "ai" },
   );
   if (prior) {
     switch (prior.status) {
@@ -527,7 +528,11 @@ async function callTool(
       case "failed":
         return {
           kind: "result",
-          content: redactText(resultText(prior.result) || prior.errorMessage || "(no output)"),
+          content: redactText(
+            resultText(redactValue(prior.result) as ToolResult | null) ||
+              prior.errorMessage ||
+              "(no output)",
+          ),
           isError: prior.status === "failed",
           executionId: prior.executionId,
           counted: false,
@@ -605,7 +610,11 @@ async function callTool(
     }
     return {
       kind: "result",
-      content: redactText(resultText(outcome.result) || outcome.error?.message || "(no output)"),
+      content: redactText(
+        resultText(redactValue(outcome.result) as ToolResult | null) ||
+          outcome.error?.message ||
+          "(no output)",
+      ),
       isError: outcome.status === "failed",
       executionId: outcome.executionId,
       counted: true,

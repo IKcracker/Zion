@@ -15,6 +15,7 @@ import {
   canApprove,
   credentialContext,
   EgressError,
+  redactValue,
   type EgressPolicy,
 } from "@zion/security";
 import {
@@ -282,7 +283,25 @@ export async function mcpRoutes(app: FastifyInstance, deps: ApiDeps) {
     return ok(
       request,
       await scoped(request, async (tx) => {
-        await loadConfigurableConnection(tx, id);
+        const { role } = await loadConfigurableConnection(tx, id);
+        if (input.url) {
+          // A stored credential is sent to the connection's address: moving it to another host
+          // needs someone who may manage credentials (S-5).
+          const current = await one<{ url: string; credentialId: string | null }>(
+            tx,
+            "select url, credential_id from public.mcp_connections where id = $1",
+            [id],
+          );
+          if (
+            current?.credentialId &&
+            new URL(current.url).host !== new URL(input.url).host &&
+            !can(role, "credentials.manage")
+          ) {
+            throw forbidden(
+              "Only owners and admins can move a connection with a stored credential to another host.",
+            );
+          }
+        }
         const { clause, values } = updateSet(input, [
           "name",
           "description",
@@ -492,9 +511,22 @@ export async function mcpRoutes(app: FastifyInstance, deps: ApiDeps) {
           ),
           "Tool",
         );
-        await requireMember(tx, tool.organisationId);
+        const role = await requireMember(tx, tool.organisationId);
         if (!tool.canConfigure) throw forbidden();
+        // Approving a tool, or changing how a reviewed tool is classified, decides whether its
+        // calls need approval: owners and admins only (S-4). Others may enable, disable or reject.
+        const reclassifies = (
+          ["riskLevel", "operationType", "approvalRequired", "policyMode"] as const
+        ).some((key) => input[key] !== undefined);
         const reviewStatus = input.reviewStatus ?? tool.reviewStatus;
+        if (
+          !["owner", "admin"].includes(role) &&
+          (input.reviewStatus === "approved" || (reclassifies && reviewStatus === "approved"))
+        ) {
+          throw forbidden(
+            "Only owners and admins can approve a tool or change a reviewed tool's policy.",
+          );
+        }
         if (input.enabled && reviewStatus !== "approved") {
           throw new HttpError(409, "CONFLICT", "Approve the tool before enabling it.");
         }
@@ -594,9 +626,8 @@ export async function mcpRoutes(app: FastifyInstance, deps: ApiDeps) {
   });
 
   // ── Approvals (ZION-038) ──────────────────────────────────────
-  const decorateApproval = (row: Record<string, unknown>, role: OrgRole, userId: string) => ({
-    ...row,
-    canDecide:
+  const decorateApproval = (row: Record<string, unknown>, role: OrgRole, userId: string) => {
+    const canDecide =
       row.status === "pending" &&
       canApprove({
         approverRole: role,
@@ -604,8 +635,12 @@ export async function mcpRoutes(app: FastifyInstance, deps: ApiDeps) {
         requesterId: String(row.requestedBy ?? ""),
         environmentKind: String(row.environmentKind),
         automated: Boolean(row.agentRunId || row.workflowRunId),
-      }).ok,
-  });
+      }).ok;
+    // The approver and the requester see exactly what will run; other members see the arguments
+    // with secrets masked (D-070).
+    const full = canDecide || row.requestedBy === userId;
+    return { ...row, arguments: full ? row.arguments : redactValue(row.arguments), canDecide };
+  };
 
   app.get("/approvals", async (request) => {
     const query = listApprovalsQuery.parse(request.query);

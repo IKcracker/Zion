@@ -11,7 +11,7 @@ import { enterScope, type CallerContext, type Queryable } from "@zion/database";
 import { HttpError } from "@zion/http";
 import { searchKnowledge, selectSources, sourceLabel } from "@zion/knowledge";
 import { executeTool, findExecutionByRequest, type ToolResult } from "@zion/mcp";
-import { redactText } from "@zion/security";
+import { redactText, redactValue } from "@zion/security";
 import type { SupportJob } from "@zion/support";
 
 import {
@@ -20,7 +20,7 @@ import {
   resolveOperand,
   RETRYABLE_TYPES,
   topoOrder,
-  workflowDefinitionSchema,
+  validateDefinition,
   type WorkflowNode,
 } from "./definition";
 
@@ -220,6 +220,31 @@ function renderArguments(value: unknown, context: unknown): unknown {
  * Runs `personFn` as the run's identity (RLS), then — in the same transaction — `privilegedFn`
  * with the worker's own role, so a record change and its step commit together (D-057).
  */
+/** Tool output as stored with executions: secrets removed by key and by pattern (W-6). */
+const redacted = (result: ToolResult | null | undefined) =>
+  result ? (redactValue(result) as ToolResult) : null;
+
+/** Tool and agent nodes must name records of the run's own project. */
+async function foreignReferences(
+  deps: WorkflowDeps,
+  run: { projectId: string },
+  def: { nodes: WorkflowNode[] },
+): Promise<number> {
+  const tools: string[] = [];
+  const agents: string[] = [];
+  for (const n of def.nodes) {
+    if (n.type === "tool") tools.push(n.config.toolId);
+    if (n.type === "agent") agents.push(n.config.agentId);
+  }
+  if (tools.length + agents.length === 0) return 0;
+  const { rows } = await deps.privileged.query<{ known: number }>(
+    `select (select count(*) from public.mcp_tools where id = any($2::uuid[]) and project_id = $1)
+          + (select count(*) from public.agents where id = any($3::uuid[]) and project_id = $1) as known`,
+    [run.projectId, [...new Set(tools)], [...new Set(agents)]],
+  );
+  return new Set(tools).size + new Set(agents).size - Number(rows[0]?.known ?? 0);
+}
+
 async function asPersonThen<T>(
   deps: WorkflowDeps,
   caller: CallerContext,
@@ -454,7 +479,11 @@ async function executeNode(
     }
 
     case "tool": {
-      const prior = await findExecutionByRequest(deps.privileged, run.organisationId, key);
+      const prior = await findExecutionByRequest(deps.privileged, run.organisationId, key, {
+        requestedBy: caller.userId,
+        toolId: node.config.toolId,
+        channel: "automation",
+      });
       if (prior) {
         const refs = { executionId: prior.executionId, approvalRequestId: prior.approvalId };
         switch (prior.status) {
@@ -463,8 +492,8 @@ async function executeNode(
               status: "succeeded",
               output: {
                 executionId: prior.executionId,
-                text: redactText(toolText(prior.result)).slice(0, 8000),
-                structured: (prior.result?.structuredContent ?? null) as never,
+                text: redactText(toolText(redacted(prior.result))).slice(0, 8000),
+                structured: (redacted(prior.result)?.structuredContent ?? null) as never,
               },
             };
           case "failed":
@@ -523,8 +552,8 @@ async function executeNode(
         status: "succeeded",
         output: {
           executionId: outcome.executionId,
-          text: redactText(toolText(outcome.result)).slice(0, 8000),
-          structured: (outcome.result?.structuredContent ?? null) as never,
+          text: redactText(toolText(redacted(outcome.result))).slice(0, 8000),
+          structured: (redacted(outcome.result)?.structuredContent ?? null) as never,
         },
       };
     }
@@ -761,23 +790,42 @@ export async function advanceWorkflowRun(
     [run.id, LEASE_SECONDS],
   );
   if (claimed.rows.length === 0) return { status: "busy" };
+  const attempt = Number((claimed.rows[0] as { attempts: number }).attempts);
+  // Keeps the lease while work continues (W-7). The attempt number fences it: once the lease has
+  // lapsed and another worker has claimed the run, this worker's renewal matches nothing and it stops.
+  const renew = async () =>
+    (
+      await deps.privileged.query<{ status: string }>(
+        `update public.workflow_runs set lease_until = now() + make_interval(secs => $2)
+         where id = $1 and attempts = $3 and status = 'running' returning status::text as status`,
+        [run.id, LEASE_SECONDS, attempt],
+      )
+    ).rows.length > 0;
 
   let end: { status: "completed" | "failed" | "cancelled"; message?: string } | null = null;
-  if (Number((claimed.rows[0] as { attempts: number }).attempts) > MAX_ADVANCES) {
+  if (attempt > MAX_ADVANCES) {
     end = { status: "failed", message: "The run stopped making progress and was ended." };
   }
   let parked: "waiting" | "awaiting_approval" = "waiting";
   try {
-    const parsed = workflowDefinitionSchema.safeParse(run.definition);
-    const order = parsed.success ? topoOrder(parsed.data) : null;
+    // The publishing rules are applied again here: the stored definition is not trusted (W-5).
+    const parsed = validateDefinition(run.definition);
+    const order =
+      parsed.definition && parsed.problems.length === 0 ? topoOrder(parsed.definition) : null;
+    const foreign = parsed.definition ? await foreignReferences(deps, run, parsed.definition) : 0;
     if (end) {
       // already decided
-    } else if (!parsed.success || !order) {
+    } else if (!parsed.definition || !order) {
       end = { status: "failed", message: "The published definition is invalid." };
+    } else if (foreign > 0) {
+      end = {
+        status: "failed",
+        message: "The definition uses a tool or agent from another project.",
+      };
     } else if (!run.runAs) {
       end = { status: "failed", message: "The person this workflow runs as no longer exists." };
     } else {
-      const def = parsed.data;
+      const def = parsed.definition;
       const allowed = await deps.db.asUser(
         { userId: run.runAs, requestId: `wf:${run.id}` },
         async (tx) =>
@@ -794,13 +842,16 @@ export async function advanceWorkflowRun(
         };
 
       for (let pass = 0; !end && pass < def.nodes.length * 3 + 5; pass++) {
-        const current = (
-          await deps.privileged.query<{ status: string }>(
-            "select status::text as status from public.workflow_runs where id = $1",
-            [run.id],
-          )
-        ).rows[0];
-        if (current?.status !== "running") {
+        if (!(await renew())) {
+          const current = (
+            await deps.privileged.query<{ status: string; attempts: number }>(
+              "select status::text as status, attempts from public.workflow_runs where id = $1",
+              [run.id],
+            )
+          ).rows[0];
+          // Another worker holds the run now: leave it to them.
+          if (current?.status === "running" && Number(current.attempts) !== attempt)
+            return { status: "busy" };
           await closeChildren(deps, run.id);
           return { status: current?.status ?? "missing" };
         }
@@ -841,6 +892,7 @@ export async function advanceWorkflowRun(
             continue;
           }
 
+          if (!(await renew())) break;
           let outcome: Outcome;
           try {
             outcome = await executeNode(deps, run, node, step, ctx);
@@ -910,8 +962,8 @@ export async function advanceWorkflowRun(
   } catch (error) {
     // Released as queued: the tick picks it up again, at most MAX_ADVANCES times in all.
     await deps.privileged.query(
-      "update public.workflow_runs set lease_until = null, status = 'queued' where id = $1 and status = 'running'",
-      [run.id],
+      "update public.workflow_runs set lease_until = null, status = 'queued' where id = $1 and status = 'running' and attempts = $2",
+      [run.id, attempt],
     );
     throw error;
   }
@@ -919,8 +971,8 @@ export async function advanceWorkflowRun(
   if (end) {
     const { rows } = await deps.privileged.query(
       `update public.workflow_runs set status = $2::text::public.workflow_run_status, error_message = $3,
-         finished_at = now(), lease_until = null where id = $1 and status = 'running' returning id`,
-      [run.id, end.status, end.message?.slice(0, 2000) ?? null],
+         finished_at = now(), lease_until = null where id = $1 and status = 'running' and attempts = $4 returning id`,
+      [run.id, end.status, end.message?.slice(0, 2000) ?? null, attempt],
     );
     if (rows.length > 0 && end.status !== "completed") await closeChildren(deps, run.id);
     if (rows.length > 0 && end.status === "failed") {
@@ -950,8 +1002,8 @@ export async function advanceWorkflowRun(
   }
   await deps.privileged.query(
     `update public.workflow_runs set status = $2::text::public.workflow_run_status, lease_until = null
-     where id = $1 and status = 'running'`,
-    [run.id, parked],
+     where id = $1 and status = 'running' and attempts = $3`,
+    [run.id, parked, attempt],
   );
   return { status: parked };
 }

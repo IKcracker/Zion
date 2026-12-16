@@ -109,7 +109,15 @@ async function Settings({ params }: Pick<PageProps<"/w/[orgSlug]/settings">, "pa
                   className="uppercase"
                 />
               </Field>
-              <Field label="Data retention (days)" htmlFor="retentionDays" hint="30–3650 days.">
+              <Field
+                label="Data retention (days)"
+                htmlFor="retentionDays"
+                hint={
+                  org.role === "owner"
+                    ? "30–3650 days."
+                    : "30–3650 days. Only an owner can change data retention."
+                }
+              >
                 <Input
                   id="retentionDays"
                   name="retentionDays"
@@ -117,6 +125,7 @@ async function Settings({ params }: Pick<PageProps<"/w/[orgSlug]/settings">, "pa
                   min={30}
                   max={3650}
                   defaultValue={org.retentionDays}
+                  readOnly={org.role !== "owner"}
                   required
                 />
               </Field>

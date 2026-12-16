@@ -40,14 +40,24 @@ async function tablesWith(db: Queryable, column: string) {
     .map((r) => ({ table: r.table, columns: r.columns.filter((c) => !SKIPPED_COLUMNS.has(c)) }));
 }
 
-async function dump(db: Queryable, filters: { column: string; value: string }[]) {
+/**
+ * Rows matching each filter. `organisations`, when given, limits rows that belong to an
+ * organisation to those organisations (account exports: only where the person is still a member).
+ */
+async function dump(
+  db: Queryable,
+  filters: { column: string; value: string }[],
+  organisations?: string[],
+) {
   const tables: Record<string, unknown[]> = {};
   for (const { column, value } of filters) {
     for (const t of await tablesWith(db, column)) {
+      const scoped = organisations && t.columns.includes("organisation_id");
       const { rows } = await db.query(
         `select ${t.columns.map(ident).join(", ")} from public.${ident(t.table)}
-         where ${ident(column)} = $1 limit ${MAX_ROWS_PER_TABLE}`,
-        [value],
+         where ${ident(column)} = $1${scoped ? " and organisation_id = any($2::uuid[])" : ""}
+         limit ${MAX_ROWS_PER_TABLE}`,
+        scoped ? [value, organisations] : [value],
       );
       if (rows.length === 0) continue;
       const key = filters.length > 1 ? `${t.table}.by_${column}` : t.table;
@@ -108,20 +118,33 @@ export async function buildExport(
           [claimed.requestedBy],
         )
       ).rows[0];
+      // Records kept by an organisation the person has left belong to that organisation (W-3).
+      const memberships = (
+        await db.query<{ organisationId: string }>(
+          `select organisation_id as "organisationId" from public.organisation_members
+           where user_id = $1 and status = 'active'`,
+          [claimed.requestedBy],
+        )
+      ).rows.map((r) => r.organisationId);
       const messages = await db.query(
         `select m.id, m.conversation_id, m.role, m.parts, m.created_at from public.ai_messages m
          join public.ai_conversations c on c.id = m.conversation_id
-         where c.created_by = $1 order by m.created_at limit ${MAX_ROWS_PER_TABLE}`,
-        [claimed.requestedBy],
+         where c.created_by = $1 and c.organisation_id = any($2::uuid[])
+         order by m.created_at limit ${MAX_ROWS_PER_TABLE}`,
+        [claimed.requestedBy, memberships],
       );
       content = {
         profile,
         tables: {
-          ...(await dump(db, [
-            { column: "user_id", value: claimed.requestedBy },
-            { column: "created_by", value: claimed.requestedBy },
-            { column: "actor_id", value: claimed.requestedBy },
-          ])),
+          ...(await dump(
+            db,
+            [
+              { column: "user_id", value: claimed.requestedBy },
+              { column: "created_by", value: claimed.requestedBy },
+              { column: "actor_id", value: claimed.requestedBy },
+            ],
+            memberships,
+          )),
           ai_messages_in_my_conversations: messages.rows,
         },
       };

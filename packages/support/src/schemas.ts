@@ -76,6 +76,20 @@ export const investigationResultSchema = z.object({
     .max(5),
   testCases: z.array(text(2000)).max(20),
   missingInformation: z.array(text(1000)).max(20),
+  conflicts: z
+    .array(
+      z.object({
+        description: text(1000).describe("What the evidence disagrees about."),
+        evidenceIds: z
+          .array(evidenceId)
+          .min(2)
+          .max(10)
+          .describe("The evidence on each side of the disagreement."),
+      }),
+    )
+    .max(10)
+    .default([])
+    .describe("Evidence that contradicts other evidence, flagged rather than resolved silently."),
   customerResponseDraft: z
     .string()
     .max(20_000)
@@ -125,6 +139,11 @@ export function validateInvestigation(
       problems.push(
         `findings.${i}: a confirmed finding must cite evidence; otherwise mark it suspected.`,
       );
+    }
+  });
+  parsed.data.conflicts.forEach((c, i) => {
+    for (const id of c.evidenceIds) {
+      if (!evidenceLabels.has(id)) problems.push(`conflicts.${i}: evidence ${id} does not exist.`);
     }
   });
   parsed.data.proposedCodeChanges.forEach((c, i) => {

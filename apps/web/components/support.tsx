@@ -10,7 +10,7 @@ import {
 } from "@/app/support-actions";
 import { ActionForm } from "@/components/action-form";
 import { Disclosure } from "@/components/page";
-import { DRAFT_TONE, formatDateTime, label, PROPOSAL_TONE } from "@/lib/format";
+import { DRAFT_TONE, formatDateTime, label, PROPOSAL_TONE, webLink } from "@/lib/format";
 import type { CodeProposal, ResponseDraft } from "@/lib/types";
 
 /**
@@ -189,10 +189,10 @@ export function ProposalCard({
           `Reviewed by ${proposal.reviewedByName ?? "—"} ${formatDateTime(proposal.reviewedAt)}. `}
         {proposal.reviewNote && `“${proposal.reviewNote}” `}
         {proposal.branch && `Branch ${proposal.branch}. `}
-        {proposal.pullRequestUrl && (
+        {webLink(proposal.pullRequestUrl) && (
           <a
             className="text-primary hover:underline"
-            href={proposal.pullRequestUrl}
+            href={webLink(proposal.pullRequestUrl)}
             target="_blank"
             rel="noreferrer"
           >

@@ -26,6 +26,17 @@ export interface NormalisedTicket {
   fields: { department?: string; labels?: string[]; projectCode?: string };
 }
 
+/** Keeps an outside link only when it is http(s); anything else is dropped at ingest (D-070). */
+export function webLink(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export type WebhookEvent =
   | { kind: "ticket"; ticket: NormalisedTicket }
   | { kind: "status"; externalId: string; status: "open" | "closed" }
@@ -95,7 +106,7 @@ export function parseGenericWebhook(event: string | undefined, body: unknown): W
     ticket: {
       externalId: t.id,
       externalNumber: t.number,
-      externalUrl: t.url,
+      externalUrl: webLink(t.url),
       subject: t.subject,
       description: t.description,
       priority: t.priority,
@@ -161,7 +172,7 @@ export function parseGitHubWebhook(
     ticket: {
       externalId,
       externalNumber: `#${issue.number}`,
-      externalUrl: issue.html_url,
+      externalUrl: webLink(issue.html_url),
       subject: (issue.title ?? "").slice(0, 300) || `Issue #${issue.number}`,
       description: (issue.body ?? "").slice(0, 50_000),
       reporterName: issue.user?.login,
@@ -284,7 +295,7 @@ export function parseZohoWebhook(body: unknown): { deliveryId: string; event: We
         ticket: {
           externalId: p.id!,
           externalNumber: p.ticketNumber,
-          externalUrl: p.webUrl,
+          externalUrl: webLink(p.webUrl),
           subject: (p.subject ?? "").slice(0, 300) || `Ticket ${p.ticketNumber ?? p.id}`,
           description: htmlToText(p.description ?? "").slice(0, 50_000),
           priority: zohoPriority(p.priority),

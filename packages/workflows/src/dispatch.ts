@@ -41,7 +41,23 @@ const TRIGGER_SQL = `select t.id, t.organisation_id as "organisationId", t.proje
   left join public.workflows w on w.id = t.workflow_id
   left join public.agents a on a.id = t.agent_id`;
 
+/**
+ * Starts one trigger's run. A failure belongs to that trigger alone (for example a plan that no
+ * longer includes workflows, ZB402): it is skipped so other triggers and tenants still run (W-2).
+ */
 async function start(
+  deps: WorkflowDeps,
+  trigger: TriggerRow,
+  input: Parameters<typeof startUnsafe>[2],
+): Promise<boolean> {
+  try {
+    return await startUnsafe(deps, trigger, input);
+  } catch {
+    return false;
+  }
+}
+
+async function startUnsafe(
   deps: WorkflowDeps,
   trigger: TriggerRow,
   input: {
@@ -256,10 +272,21 @@ export async function resumeRuns(deps: WorkflowDeps) {
   return { agents: agents.length, workflows: workflows.length };
 }
 
+/** Each step runs even when an earlier one fails, so recovery never waits on dispatch (W-2). */
 export async function automationTick(deps: WorkflowDeps, now = new Date()) {
-  const expired = await expireApprovals(deps);
-  const scheduled = await fireSchedules(deps, now);
-  const events = await dispatchEvents(deps);
-  const resumed = await resumeRuns(deps);
+  const errors: unknown[] = [];
+  const step = async <T>(fn: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await fn();
+    } catch (error) {
+      errors.push(error);
+      return null;
+    }
+  };
+  const expired = await step(() => expireApprovals(deps));
+  const scheduled = await step(() => fireSchedules(deps, now));
+  const events = await step(() => dispatchEvents(deps));
+  const resumed = await step(() => resumeRuns(deps));
+  if (errors.length > 0) throw new AggregateError(errors, "automation tick: some steps failed");
   return { expired, scheduled, events, resumed };
 }

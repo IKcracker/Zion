@@ -510,19 +510,26 @@ export interface PriorExecution {
   approvalStatus: string | null;
 }
 
+/**
+ * The earlier agent or workflow execution for a request key (D-057). Matches the run's identity,
+ * channel and tool as well as the key, so a row someone else recorded under a predictable key (for
+ * example through the REST API) is never mistaken for the run's own call (D-070).
+ */
 export async function findExecutionByRequest(
   db: Queryable,
   organisationId: string,
   requestId: string,
+  match: { requestedBy: string; toolId: string | null; channel: "ai" | "automation" },
 ): Promise<PriorExecution | null> {
   const found = await row<PriorExecution>(
     db,
     `select e.id as "executionId", e.status::text as status, e.result, e.error_message as "errorMessage",
        e.decision_reason as "decisionReason", a.id as "approvalId", a.status::text as "approvalStatus"
      from public.mcp_executions e left join public.approval_requests a on a.execution_id = e.id
-     where e.organisation_id = $1 and e.request_id = $2
+     where e.organisation_id = $1 and e.request_id = $2 and e.requested_by = $3
+       and e.channel = $5 and ($4::uuid is null or e.tool_id = $4)
      order by e.created_at desc limit 1`,
-    [organisationId, requestId],
+    [organisationId, requestId, match.requestedBy, match.toolId, match.channel],
   );
   return found ?? null;
 }
@@ -615,13 +622,18 @@ export async function decideApproval(
     );
     if (!a) throw notFound("Approval request not found.");
     const role = await requireRole(tx, a.organisationId);
+    // The rules below depend on the environment, so it must be the tool's own (S-2).
+    const ctx = await loadToolContext(tx, { toolId: a.toolId });
+    if (ctx.environmentId !== a.environmentId || ctx.organisationId !== a.organisationId) {
+      throw new HttpError(409, "CONFLICT", "This request does not match its tool's environment.");
+    }
     if (a.status !== "pending")
       throw new HttpError(409, "CONFLICT", "This request was already decided.");
     const allowed = canApprove({
       approverRole: role,
       approverId: caller.userId,
       requesterId: a.requestedBy ?? "",
-      environmentKind: a.environmentKind,
+      environmentKind: ctx.environmentKind,
       automated: a.agentRunId !== null || a.workflowRunId !== null,
     });
     if (!allowed.ok) throw forbidden(allowed.reason);
@@ -654,7 +666,6 @@ export async function decideApproval(
     }
 
     // Recheck at execution time (blueprint §22, §45).
-    const ctx = await loadToolContext(tx, { toolId: a.toolId });
     const requester = a.requestedBy
       ? await row<{ role: OrgRole }>(
           tx,

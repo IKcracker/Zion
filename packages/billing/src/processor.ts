@@ -47,7 +47,7 @@ export async function ownersOf(db: Queryable, organisationId: string) {
   return rows.map((r) => r.userId);
 }
 
-/** The organisation an event belongs to: our checkout, then the subscription, then the customer. */
+/** The organisation an event belongs to: our checkout, then the subscription, then an unambiguous customer. */
 async function match(tx: Queryable, event: BillingEvent) {
   if (event.reference) {
     const { rows } = await tx.query<{ organisationId: string; planKey: string }>(
@@ -67,17 +67,19 @@ async function match(tx: Queryable, event: BillingEvent) {
     if (rows[0]) return { organisationId: rows[0].organisationId, checkoutPlan: null };
   }
   if (event.customerId) {
+    // A provider customer is a person (their email), who may pay for several organisations. Only
+    // an unambiguous customer identifies the organisation; otherwise the event stays unmatched
+    // for an operator rather than changing the wrong subscription (W-4).
     const { rows } = await tx.query<{ organisationId: string }>(
-      `select organisation_id as "organisationId" from (
-         select organisation_id, 1 as rank, updated_at as at from public.subscriptions
+      `select distinct organisation_id as "organisationId" from (
+         select organisation_id from public.subscriptions
          where provider = $1 and external_customer_id = $2
          union all
-         select organisation_id, 2, created_at from public.billing_checkouts
-         where provider = $1 and external_customer_id = $2) m
-       order by rank, at desc limit 1`,
+         select organisation_id from public.billing_checkouts
+         where provider = $1 and external_customer_id = $2) m`,
       [event.provider, event.customerId],
     );
-    if (rows[0]) return { organisationId: rows[0].organisationId, checkoutPlan: null };
+    if (rows.length === 1) return { organisationId: rows[0]!.organisationId, checkoutPlan: null };
   }
   return null;
 }

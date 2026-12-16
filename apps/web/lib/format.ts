@@ -334,3 +334,11 @@ export const WEEKDAYS = [
   "Friday",
   "Saturday",
 ];
+
+/**
+ * A link from an outside system, or undefined unless it is http(s). Stored links come from webhooks
+ * and integrations, so a `javascript:` or `data:` value must never reach an href (D-070).
+ */
+export function webLink(url: string | null | undefined): string | undefined {
+  return url && /^https?:\/\//i.test(url) ? url : undefined;
+}
