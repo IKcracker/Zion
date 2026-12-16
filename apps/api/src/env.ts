@@ -13,6 +13,8 @@ import { mcpEnvShape } from "@zion/mcp/env";
 export const apiEnvSchema = baseServerEnvSchema.extend({
   API_HOST: hostSchema(),
   API_PORT: portSchema(4000),
+  /** Requests per minute per signed-in person, per API instance; 0 turns the limit off. */
+  API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(0).max(100_000).default(600),
   CORS_ORIGINS: csvSchema("http://localhost:3000"),
   DATABASE_URL: optionalUrl,
   REDIS_URL: optionalUrl,

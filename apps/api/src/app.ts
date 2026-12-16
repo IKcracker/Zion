@@ -10,7 +10,7 @@ import {
   type PrivilegedDatabase,
   type ScopedDatabase,
 } from "@zion/database";
-import { createServer, HttpError, ok, unauthenticated } from "@zion/http";
+import { createRateLimiter, createServer, HttpError, ok, unauthenticated } from "@zion/http";
 import { mcpRuntime } from "@zion/mcp/env";
 import { OPERATIONS_JOB_QUEUE } from "@zion/operations";
 import { createQueue, createRedis, redisCheck } from "@zion/queue";
@@ -154,7 +154,8 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
     async enqueue(job) {
       if (!operationsQueues || OPERATIONS_JOB_QUEUE[job.name] !== "maintenance") return false;
       await operationsQueues.maintenance.add(job.name, "id" in job ? { id: job.id } : {}, {
-        jobId: "id" in job ? `${job.name}:${job.id}` : undefined,
+        // BullMQ refuses ":" in custom job ids.
+        jobId: "id" in job ? `${job.name}-${job.id}` : undefined,
         attempts: 3,
         backoff: { type: "exponential", delay: 10_000 },
       });
@@ -164,6 +165,11 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
   const billing = options.billing ?? billingRuntime(env);
   const privileged = options.privileged ?? (pool ? createPrivilegedDatabase(pool) : null);
   const runtime = { ...mcpRuntime(env), ...options.mcp };
+  // Per-person request limit (ZION-111); public routes rely on edge limits (LAUNCH_RUNBOOK).
+  const limiter =
+    env.API_RATE_LIMIT_PER_MINUTE > 0
+      ? createRateLimiter({ limit: env.API_RATE_LIMIT_PER_MINUTE })
+      : null;
 
   app.addHook("onClose", async () => {
     await ingestionQueue?.close();
@@ -194,7 +200,7 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
 
       // Everything else under /api/v1 requires a verified Supabase access token.
       await v1.register(async (secured) => {
-        secured.addHook("onRequest", async (request) => {
+        secured.addHook("onRequest", async (request, reply) => {
           if (!verifyToken) throw notConfigured("Authentication");
           const header = request.headers.authorization;
           const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : undefined;
@@ -205,6 +211,13 @@ export async function buildApi(env: ApiEnv, options: BuildApiOptions = {}) {
           } catch (error) {
             if (error instanceof TokenError) throw unauthenticated("Invalid or expired session.");
             throw error;
+          }
+          const limit = limiter?.hit(request.caller.userId);
+          if (limit && !limit.allowed) {
+            reply.header("retry-after", String(limit.retryAfterSeconds));
+            throw new HttpError(429, "RATE_LIMITED", "Too many requests. Try again shortly.", {
+              retryable: true,
+            });
           }
         });
         const scopedDb = db ?? unconfiguredDb;

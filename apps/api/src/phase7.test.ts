@@ -11,7 +11,17 @@ import { budgetState, SimulatedProvider } from "@zion/ai";
 import { createTokenVerifier } from "@zion/auth";
 import { billingRuntime, billingTick, type SimulatedBillingProvider } from "@zion/billing";
 import { createTestDatabase, type TestDatabase } from "@zion/database/testing";
-import { buildExport, maintenanceTick, reportTick, type OperationsJob } from "@zion/operations";
+import {
+  buildExport,
+  grantPlan,
+  inviteToBeta,
+  listFeedback,
+  maintenanceTick,
+  pilotMetrics,
+  reportTick,
+  setFlag,
+  type OperationsJob,
+} from "@zion/operations";
 import { createVault } from "@zion/security";
 import type { SupportDeps } from "@zion/support";
 import { SignJWT } from "jose";
@@ -502,6 +512,59 @@ describe("Phase 7 acceptance", () => {
     expect(
       (await call("mia", "GET", `/organisations/${ids.org}/features`)).body.data,
     ).toMatchObject({ "billing.self_serve": true, "signup.invite_only": false });
+  });
+
+  it("lets operators grant plans, flags and beta access, and read pilot data (ZION-113)", async () => {
+    const db = tdb.privileged;
+    const opsOrg = (
+      await call("mia", "POST", "/organisations", { name: "Ops Labs", slug: "ops-labs" })
+    ).body.data.id;
+    const granted = await grantPlan(db, "ops-labs", "business", {
+      limits: ["clients=1", "custom_agents=off"],
+    });
+    expect(granted.custom).toEqual({ clients: 1, custom_agents: false });
+    const evePlan = (await call("mia", "GET", `/organisations/${opsOrg}/plan`)).body.data;
+    expect(evePlan).toMatchObject({ planKey: "business", status: "active", provider: "manual" });
+    expect(evePlan.entitlements.find((e: { key: string }) => e.key === "clients").limit).toBe(1);
+    expect(
+      (await call("mia", "POST", "/clients", { organisationId: opsOrg, name: "One" })).status,
+    ).toBe(201);
+    expect(
+      (await call("mia", "POST", "/clients", { organisationId: opsOrg, name: "Two" })).status,
+    ).toBe(402);
+    expect((await call("mia", "POST", `/organisations/${opsOrg}/billing/cancel`)).status).toBe(409);
+    await expect(
+      grantPlan(db, "ops-labs", "business", { limits: ["clients=lots"] }),
+    ).rejects.toThrow(/whole number/);
+
+    await setFlag(db, "billing.self_serve", "off", "ops-labs");
+    expect(
+      (await call("mia", "GET", `/organisations/${opsOrg}/plan`)).body.data.checkout.available,
+    ).toBe(false);
+    await setFlag(db, "billing.self_serve", "clear", "ops-labs");
+    expect(
+      (await call("mia", "GET", `/organisations/${opsOrg}/plan`)).body.data.checkout.available,
+    ).toBe(true);
+    await expect(setFlag(db, "no.such.flag", "on")).rejects.toThrow(/Unknown flag/);
+
+    await inviteToBeta(db, "Pilot@Example.test", "Pilot customer");
+    expect(
+      await sql("select email from public.beta_invitations where email = 'pilot@example.test'"),
+    ).toHaveLength(1);
+    expect((await listFeedback(db)).some((f) => f.message === "Weekly reports are useful.")).toBe(
+      true,
+    );
+    const metrics = await pilotMetrics(db);
+    expect(metrics).toMatchObject({ days: 14 });
+    expect(Number(metrics.organisations)).toBeGreaterThanOrEqual(2);
+    expect(
+      (
+        await sql(
+          "select 1 from public.audit_logs where action = 'subscription.granted' and organisation_id = $1",
+          [opsOrg],
+        )
+      ).length,
+    ).toBe(1);
   });
 
   it("never serves another tenant's data on any route (ZION-111)", async () => {

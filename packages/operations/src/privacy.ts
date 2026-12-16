@@ -57,8 +57,16 @@ async function dump(db: Queryable, filters: { column: string; value: string }[])
   return tables;
 }
 
-/** Builds one queued export (maintenance queue). Claimed by status, so a retry cannot run twice. */
-export async function buildExport(db: PrivilegedDatabase, exportId: string) {
+/**
+ * Builds one queued export (maintenance queue). Claimed by status, so a repeated job does nothing.
+ * `redelivered` (the queue started this job before, e.g. its worker died mid-build) may also take
+ * over an export left `running`: the queue hands a job to one worker at a time.
+ */
+export async function buildExport(
+  db: PrivilegedDatabase,
+  exportId: string,
+  options: { redelivered?: boolean } = {},
+) {
   const claimed = (
     await db.query<{
       id: string;
@@ -66,9 +74,10 @@ export async function buildExport(db: PrivilegedDatabase, exportId: string) {
       organisationId: string | null;
       requestedBy: string;
     }>(
-      `update public.data_exports set status = 'running' where id = $1 and status = 'queued'
+      `update public.data_exports set status = 'running'
+       where id = $1 and (status = 'queued' or ($2 and status = 'running'))
        returning id, scope, organisation_id as "organisationId", requested_by as "requestedBy"`,
-      [exportId],
+      [exportId, options.redelivered ?? false],
     )
   ).rows[0];
   if (!claimed) return { status: "skipped" as const };
@@ -128,10 +137,11 @@ export async function buildExport(db: PrivilegedDatabase, exportId: string) {
     if (json.length > MAX_BYTES) throw new Error("The export is larger than 200 MB.");
     const file = gzipSync(json);
     await db.transaction(async (tx) => {
-      await tx.query("insert into private.data_export_files (export_id, content) values ($1, $2)", [
-        claimed.id,
-        file,
-      ]);
+      await tx.query(
+        `insert into private.data_export_files (export_id, content) values ($1, $2)
+         on conflict (export_id) do update set content = excluded.content`,
+        [claimed.id, file],
+      );
       await tx.query(
         `update public.data_exports set status = 'ready', size_bytes = $2, sha256 = $3,
            expires_at = now() + make_interval(days => $4), completed_at = now() where id = $1`,
@@ -153,7 +163,7 @@ export async function buildExport(db: PrivilegedDatabase, exportId: string) {
     return { status: "ready" as const, bytes: file.length };
   } catch (error) {
     await db.query(
-      "update public.data_exports set status = 'failed', error = $2, completed_at = now() where id = $1",
+      "update public.data_exports set status = 'failed', error = $2, completed_at = now() where id = $1 and status = 'running'",
       [claimed.id, (error instanceof Error ? error.message : "Export failed.").slice(0, 500)],
     );
     return { status: "failed" as const };
@@ -232,6 +242,15 @@ export async function maintenanceTick(db: PrivilegedDatabase) {
     `delete from private.data_export_files f using public.data_exports e
      where e.id = f.export_id and e.status = 'expired'`,
   );
+  // Exports whose queue job was lost (queue unavailable when requested, or flushed) are built here.
+  const orphaned = await db.query<{ id: string }>(
+    `select id from public.data_exports where status = 'queued' and created_at < now() - interval '10 minutes'
+     order by created_at limit 5`,
+  );
+  let recoveredExports = 0;
+  for (const { id } of orphaned.rows) {
+    if ((await buildExport(db, id)).status === "ready") recoveredExports++;
+  }
   const stuck = await db.query(
     `update public.data_exports set status = 'failed', error = 'The export did not finish.'
      where status in ('queued', 'running') and created_at < now() - interval '2 hours' returning id`,
@@ -240,6 +259,7 @@ export async function maintenanceTick(db: PrivilegedDatabase) {
   return {
     retention,
     expiredExports: expired.rows.length,
+    recoveredExports,
     failedExports: stuck.rows.length,
     purgedOrganisations: purged,
   };

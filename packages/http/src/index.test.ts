@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createServer, HttpError } from "./index";
+import { createRateLimiter, createServer, HttpError } from "./index";
 
 describe("createServer", () => {
   let app: Awaited<ReturnType<typeof createServer>>;
@@ -57,5 +57,19 @@ describe("createServer", () => {
     const crash = await app.inject({ url: "/boom/crash" });
     expect(crash.statusCode).toBe(500);
     expect(crash.body).not.toContain("password");
+  });
+});
+
+describe("createRateLimiter", () => {
+  it("allows the limit per key per window, then reports when to retry", () => {
+    let time = 120_000;
+    const limiter = createRateLimiter({ limit: 2, windowMs: 60_000, now: () => time });
+    expect(limiter.hit("a").allowed).toBe(true);
+    expect(limiter.hit("a").allowed).toBe(true);
+    time += 15_000;
+    expect(limiter.hit("a")).toMatchObject({ allowed: false, retryAfterSeconds: 45 });
+    expect(limiter.hit("b").allowed).toBe(true);
+    time += 45_000;
+    expect(limiter.hit("a")).toMatchObject({ allowed: true, remaining: 1 });
   });
 });

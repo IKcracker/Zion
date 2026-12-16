@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 import { HttpError } from "./errors";
 
 export * from "./errors";
+export * from "./rate-limit";
 
 /** Returns nothing when healthy; throws when not. `null` means "dependency not configured". */
 export type HealthCheck = (() => Promise<void>) | null;

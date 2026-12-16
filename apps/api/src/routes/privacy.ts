@@ -79,7 +79,14 @@ export async function privacyRoutes(app: FastifyInstance, deps: ApiDeps) {
         [input.scope, input.scope === "organisation" ? input.organisationId : null],
       );
     });
-    const queued = await deps.operations.enqueue({ name: "data.export", id: created!.id });
+    // A queue outage must not lose the request: the hourly maintenance tick builds exports whose
+    // job never ran.
+    const queued = await deps.operations
+      .enqueue({ name: "data.export", id: created!.id })
+      .catch((error: unknown) => {
+        request.log.warn({ err: (error as Error).message }, "data export not queued");
+        return false;
+      });
     return reply.code(202).send(ok(request, { ...created, queued }));
   });
 

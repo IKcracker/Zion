@@ -30,7 +30,9 @@ export function commercialHandlers(
     },
     maintenance: {
       "maintenance.tick": () => maintenanceTick(support.privileged),
-      "data.export": (job) => buildExport(support.privileged, idOf(job)),
+      // A job started before was interrupted (its worker died): it may take over the export.
+      "data.export": (job) =>
+        buildExport(support.privileged, idOf(job), { redelivered: job.attemptsStarted > 1 }),
     },
   };
 }
