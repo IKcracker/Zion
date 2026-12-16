@@ -175,3 +175,60 @@ export function documentState(d: {
   }
   return { text: label(d.status), busy: false };
 }
+
+export const TICKET_STATUS_TONE: Record<string, Tone> = {
+  open: "info",
+  investigating: "info",
+  awaiting_review: "warning",
+  awaiting_customer: "neutral",
+  in_progress: "info",
+  resolved: "success",
+  closed: "neutral",
+};
+
+export const PRIORITY_TONE: Record<string, Tone> = {
+  low: "neutral",
+  medium: "info",
+  high: "warning",
+  urgent: "error",
+};
+
+export const INVESTIGATION_TONE: Record<string, Tone> = {
+  queued: "neutral",
+  running: "info",
+  completed: "success",
+  failed: "error",
+  cancelled: "neutral",
+};
+
+export const DRAFT_TONE: Record<string, Tone> = {
+  draft: "neutral",
+  pending_approval: "warning",
+  approved: "info",
+  rejected: "error",
+  sending: "info",
+  sent: "success",
+  failed: "error",
+};
+
+export const PROPOSAL_TONE: Record<string, Tone> = {
+  proposed: "warning",
+  approved: "info",
+  rejected: "neutral",
+  opening: "info",
+  opened: "success",
+  failed: "error",
+};
+
+export const FINDING_TONE: Record<string, Tone> = {
+  confirmed: "success",
+  suspected: "warning",
+  unknown: "neutral",
+};
+
+export const SOURCE_LABEL: Record<string, string> = {
+  manual: "Created in Zion",
+  webhook: "Webhook",
+  zoho_desk: "Zoho Desk",
+  github: "GitHub",
+};

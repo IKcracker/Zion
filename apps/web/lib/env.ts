@@ -18,3 +18,7 @@ export const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL ?? "http://localho
 export function safeNext(value: unknown, fallback = "/workspaces"): string {
   return typeof value === "string" && /^\/(?!\/)[\w\-./?=&%]*$/.test(value) ? value : fallback;
 }
+
+/** Address external systems use to reach the API (webhooks); the internal URL when unset. */
+export const publicApiUrl = () =>
+  (process.env.ZION_PUBLIC_API_URL ?? apiBaseUrl()).replace(/\/+$/, "");

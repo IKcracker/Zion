@@ -14,10 +14,11 @@ import { Suspense } from "react";
 import { approveAction, rejectAction } from "@/app/mcp-actions";
 import { ActionForm } from "@/components/action-form";
 import { ListSkeleton, PageHeader } from "@/components/page";
+import { DraftCard, ProposalCard } from "@/components/support";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { APPROVAL_TONE, formatDateTime, formatJson, label, RISK_TONE } from "@/lib/format";
-import type { ApprovalRequest } from "@/lib/types";
+import type { ApprovalRequest, SupportPending } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Approvals" };
 
@@ -112,9 +113,10 @@ function ApprovalCard({ approval, orgSlug }: { approval: ApprovalRequest; orgSlu
 async function Approvals({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
-  const approvals = await apiGet<ApprovalRequest[]>(
-    `/approvals${qs({ organisationId: org.id, limit: "100" })}`,
-  );
+  const [approvals, support] = await Promise.all([
+    apiGet<ApprovalRequest[]>(`/approvals${qs({ organisationId: org.id, limit: "100" })}`),
+    apiGet<SupportPending>(`/support/pending${qs({ organisationId: org.id })}`),
+  ]);
   const pending = approvals.filter((a) => a.status === "pending");
   const decided = approvals.filter((a) => a.status !== "pending");
   return (
@@ -141,6 +143,52 @@ async function Approvals({ params }: Pick<Props, "params">) {
           )}
         </CardContent>
       </Card>
+      {support.drafts.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Customer replies</CardTitle>
+            <CardDescription>
+              Approve a reply someone else wrote; approval is tied to the exact text shown.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            {support.drafts.map((d) => (
+              <div key={d.id} className="grid gap-1">
+                <Link
+                  className="text-sm text-primary hover:underline"
+                  href={`/w/${org.slug}/tickets/${d.ticketId}`}
+                >
+                  #{d.ticketNumber} {d.ticketSubject}
+                </Link>
+                <DraftCard draft={d} canEdit={false} externalChannel={null} />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+      {support.proposals.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Proposed code changes</CardTitle>
+            <CardDescription>
+              Review from the investigation; approval opens a draft pull request when the project
+              has GitHub connected.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            {support.proposals.map((p) => (
+              <ProposalCard
+                key={p.id}
+                proposal={p}
+                canReview={false}
+                github={false}
+                orgSlug={org.slug}
+                investigationTitle={p.investigationTitle}
+              />
+            ))}
+          </CardContent>
+        </Card>
+      )}
       {decided.length > 0 && (
         <Card>
           <CardHeader>

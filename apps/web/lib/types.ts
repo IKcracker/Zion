@@ -572,3 +572,189 @@ export interface ArchitecturalDecision {
   createdAt: string;
   updatedAt: string;
 }
+
+// ───────────── Support and debugging (Phase 5) ─────────────
+export type TicketStatus =
+  | "open"
+  | "investigating"
+  | "awaiting_review"
+  | "awaiting_customer"
+  | "in_progress"
+  | "resolved"
+  | "closed";
+
+export interface Ticket {
+  id: string;
+  organisationId: string;
+  number: number;
+  clientName: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  projectCode: string | null;
+  environmentId: string | null;
+  environmentName: string | null;
+  source: "manual" | "webhook" | "zoho_desk" | "github";
+  integrationName: string | null;
+  integrationKind: string | null;
+  externalId: string | null;
+  externalNumber: string | null;
+  externalUrl: string | null;
+  subject: string;
+  description: string;
+  category: string;
+  priority: "low" | "medium" | "high" | "urgent";
+  status: TicketStatus;
+  assignedTo: string | null;
+  assigneeName: string | null;
+  reporterName: string | null;
+  reporterEmail: string | null;
+  reportedAt: string;
+  resolvedAt: string | null;
+  aiSummary: string | null;
+  aiCategory: string | null;
+  aiPriority: string | null;
+  affectedSystems: string[];
+  missingInformation: string[];
+  classifiedAt: string | null;
+  createdAt: string;
+  pendingReplies?: number;
+}
+
+export interface Investigation {
+  id: string;
+  projectId: string;
+  projectName: string;
+  environmentName: string | null;
+  ticketId: string | null;
+  ticketNumber: number | null;
+  kind: "ticket" | "debug";
+  title: string;
+  triggerType: "manual" | "automatic";
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  requestedByName: string | null;
+  summary: string | null;
+  errorMessage: string | null;
+  modelRounds: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  modelName: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface ResponseDraft {
+  id: string;
+  ticketId: string;
+  investigationId: string | null;
+  body: string;
+  version: number;
+  authorKind: "ai" | "human";
+  delivery: "external" | "manual";
+  status: "draft" | "pending_approval" | "approved" | "rejected" | "sending" | "sent" | "failed";
+  submittedByName: string | null;
+  submittedAt: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  sentAt: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  canApprove: boolean;
+  approvalBlockedReason: string | null;
+}
+
+export interface CodeProposal {
+  id: string;
+  investigationId: string;
+  ordinal: number;
+  filePath: string | null;
+  originalCode: string;
+  proposedCode: string;
+  explanation: string;
+  status: "proposed" | "approved" | "rejected" | "opening" | "opened" | "failed";
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  branch: string | null;
+  pullRequestUrl: string | null;
+  pullRequestNumber: number | null;
+  errorMessage: string | null;
+}
+
+export interface TicketDetail {
+  ticket: Ticket;
+  comments: {
+    id: string;
+    kind: string;
+    body: string;
+    authorName: string | null;
+    createdAt: string;
+  }[];
+  history: {
+    fromStatus: string | null;
+    toStatus: string;
+    changedByName: string | null;
+    createdAt: string;
+  }[];
+  investigations: Investigation[];
+  drafts: ResponseDraft[];
+  articles: {
+    id: string;
+    title: string;
+    body: string;
+    status: string;
+    knowledgeDocumentId: string | null;
+  }[];
+  permissions: { work: boolean; investigate: boolean; approve: boolean; triage: boolean };
+}
+
+export interface InvestigationDetail {
+  investigation: Investigation & { inputs: Record<string, string>; result: unknown };
+  evidence: {
+    id: string;
+    label: string;
+    kind: string;
+    title: string;
+    content: string;
+    source: Record<string, unknown>;
+    addedByName: string | null;
+  }[];
+  findings: { ordinal: number; description: string; status: string; evidenceLabels: string[] }[];
+  tests: { ordinal: number; description: string }[];
+  proposals: CodeProposal[];
+  drafts: ResponseDraft[];
+  permissions: { reviewFixes: boolean; approveReplies: boolean; github: boolean };
+}
+
+export interface Integration {
+  id: string;
+  kind: "webhook" | "zoho_desk" | "github";
+  name: string;
+  status: "draft" | "active" | "disabled";
+  clientId: string | null;
+  clientName: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  config: Record<string, string | undefined>;
+  autoInvestigate: boolean;
+  runAs: string | null;
+  runAsName: string | null;
+  hasCredential: boolean;
+  hasWebhookSecret: boolean;
+  lastEventAt: string | null;
+  lastError: string | null;
+  routes: {
+    id: string;
+    matchField: string;
+    matchValue: string;
+    projectId: string;
+    projectName: string;
+  }[];
+}
+
+export interface SupportPending {
+  drafts: (ResponseDraft & { ticketNumber: number; ticketSubject: string })[];
+  proposals: (CodeProposal & { investigationTitle: string; canReview: boolean })[];
+}

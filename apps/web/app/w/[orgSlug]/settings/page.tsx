@@ -2,6 +2,7 @@ import { isAdminRole } from "@zion/auth/permissions";
 import { Card, CardContent, CardHeader, CardTitle } from "@zion/ui/components/card";
 import { Field, Input } from "@zion/ui/components/form";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { updateOrganisation } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
@@ -14,7 +15,14 @@ export const metadata: Metadata = { title: "Settings" };
 export default function SettingsPage({ params }: PageProps<"/w/[orgSlug]/settings">) {
   return (
     <>
-      <PageHeader title="Organisation settings" />
+      <PageHeader
+        title="Organisation settings"
+        actions={
+          <Link className="text-sm text-primary hover:underline" href="settings/integrations">
+            Ticket integrations
+          </Link>
+        }
+      />
       <Suspense fallback={<ListSkeleton rows={5} />}>
         <Settings params={params} />
       </Suspense>
