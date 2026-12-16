@@ -444,3 +444,150 @@ investigations retrieve it as "previous resolutions".
 Classification (category, priority, affected systems, missing information, summary) is stored
 beside the ticket's own fields. A person applies it with one action. The model never changes a
 ticket's priority or status by itself.
+
+## D-050 — Phase 6 starts before the Prompt 5 review gate, with guardrails · Accepted · 2026-12-16
+
+The blueprint (Prompt 5) asks for a security and functional review before autonomous agents and
+advanced workflows. The owner asked to start Phase 6 anyway. Recorded as an accepted risk with
+these guardrails, which the review should confirm:
+
+- Agents and workflows never send customer messages, merge, deploy or delete. Customer replies
+  stay on the Phase 5 path (draft, then a second person approves, D-046).
+- Every MCP tool call goes through the central policy engine. Anything it marks for approval
+  pauses the run until a person other than the run's identity approves it.
+- Workflow nodes that change Zion records (update ticket, create task) must sit behind an
+  approval node on every path to them (D-055).
+- Every run has hard limits (D-053), and schedules and events cannot fan out without bound
+  (D-056).
+
+## D-051 — Agents act as a person, never with more than that person can do · Accepted · 2026-12-16
+
+Every agent run acts as one person (its run-as identity):
+
+- **Manual run:** the person who started it.
+- **Scheduled or event run:** the person who published the current version. Publishing records
+  who that is, and the database will not change it any other way.
+
+Tool calls, knowledge searches and record changes run under that person's RLS and current role.
+A tool is offered only if it is on the published version's list, still enabled, reviewed and on
+an active connection, and the policy engine does not deny it for that person. Connections and
+tools are reloaded before every call, so a revoked connection stops the next call. Agents have no
+tool that edits agents, workflows, policies or members, so they cannot grant themselves
+permission. If the run-as person loses access, scheduled and event runs fail.
+
+## D-052 — Immutable published versions; templates carry no tools, knowledge or history · Accepted · 2026-12-16
+
+- **Agents and workflows:** a draft is edited freely. Publishing writes an append-only version
+  (configuration plus hash) and moves `current_version`. A run pins the version it started with.
+- **Agent tool permissions:** stored per version (`agent_tool_permissions`). Deleting a tool
+  removes it from every version.
+- **Templates:** the 11 built-in templates (blueprint §38) and organisation templates copy only
+  name, description, instructions and limits. Saving an agent as a template never copies tool or
+  collection selections, credentials or runs.
+
+## D-053 — Execution limits enforced on the server · Accepted · 2026-12-16
+
+Each agent version carries limits:
+
+| Limit           | Default    |
+| --------------- | ---------- |
+| Model rounds    | 10         |
+| Tool calls      | 20         |
+| Active time     | 300 s      |
+| Tokens          | 200 000    |
+| Cost            | $1 per run |
+| Concurrent runs | 2          |
+
+- Database checks cap each limit (30 rounds, 100 calls, 1800 s, 2 M tokens, $50, 10 concurrent).
+- The runtime checks every limit before each model call and each tool call, and the
+  organisation and project monthly budgets still apply.
+- "Active time" leaves out time spent waiting for approval, so a run approved hours later still
+  has its budget.
+- Exceeding the time limit ends the run as `timed_out`; any other limit ends it as `failed` with a
+  `LIMIT_*` code.
+- Runs above the concurrency limit wait in the queue.
+
+## D-054 — Approval pause and resume through the existing approval engine · Accepted · 2026-12-16
+
+When the policy engine requires approval for an agent's or workflow's tool call, the normal
+approval request is created and linked to the run (`agent_run_id` or `workflow_run_id`). The run
+then waits:
+
+- **Approved:** approval executes the exact stored arguments, as before. The run then resumes
+  from its checkpoint through the queue.
+- **Rejected or expired:** the run ends as `cancelled`.
+
+For automation requests the run-as person cannot approve, in any environment. This is enforced
+in `canApprove` and in the approval guard. Workflow approval nodes use `workflow_approvals`, with
+the same rule plus "not the person who started the run". The approver must be an owner, admin or
+manager with project access.
+
+## D-055 — Workflows are validated DAGs with a closed set of nodes · Accepted · 2026-12-16
+
+A workflow definition is a list of nodes and edges, validated with Zod and graph checks when
+saved and again when published:
+
+- one trigger;
+- every node reachable;
+- no cycles (loops and sub-workflows come later, as blueprint §43 says);
+- condition edges labelled `true` or `false`;
+- template references only to earlier nodes;
+- `update_ticket` and `create_task` unreachable once approval nodes are removed, so they are
+  always behind an approval.
+
+| Node type     | What it does                       |
+| ------------- | ---------------------------------- |
+| trigger       | manual, schedule or event          |
+| agent         | runs an agent                      |
+| investigate   | Phase 5 investigation engine       |
+| tool          | MCP tool through the policy engine |
+| knowledge     | knowledge search                   |
+| transform     | templated values                   |
+| condition     | branches on a value                |
+| approval      | waits for a person                 |
+| update_ticket | changes a ticket (after approval)  |
+| create_task   | creates a ticket (after approval)  |
+| notify        | in-app notification                |
+| wait          | pauses for a set time              |
+
+Outbound webhooks, email and report generation are not node types. Reports are Phase 7, and an
+external call goes through a reviewed MCP tool instead.
+
+## D-056 — Events from a transactional outbox; bounded chains; simple schedules · Accepted · 2026-12-16
+
+- **Outbox:** database triggers write `event_outbox` rows in the same transaction as the change
+  (ticket created or updated, investigation finished, agent run finished, repository webhook,
+  integration failure), so no event is lost.
+- **Dispatch:** the worker dispatches every 15 s. Each event × trigger pair has a unique dedup
+  key, so dispatching twice, or a worker restart, never starts a second run.
+- **Chains:** an event caused by a workflow run never triggers that same workflow, and chains
+  stop at depth 3.
+- **Schedules:** every N minutes (at least 15), or weekly at a local time in an IANA time zone.
+  Both are computed without a cron dependency. Missed slots are skipped, not back-filled.
+
+## D-057 — Recovery without duplicate external writes · Accepted · 2026-12-16
+
+- **Request keys:** each tool call carries a deterministic request key, stored as the MCP
+  execution's `request_id`:
+  - agents: `agent:<run>:<round>:<call>`
+  - workflows: `wf:<run>:<node>:<attempt>`
+- **Before executing:** the runtime looks the key up and reuses an existing outcome (succeeded,
+  failed or awaiting approval).
+- **Crash during a call:** an execution left `running` is reported as "outcome unknown" and is not
+  repeated.
+- **Agent checkpoints:** a checkpoint is saved after each model response, before its tool calls
+  run, so a resumed run replays the same calls under the same keys.
+- **Zion record changes:** workflow nodes that change Zion records do the change and mark the
+  step done in one transaction.
+- **Retrying a failed workflow run:** only the failed steps run again. Steps that succeeded are
+  kept.
+- **Automatic recovery:** stale runs and lost jobs are picked up again by the 15 s tick.
+
+## D-058 — In-app notifications only · Accepted · 2026-12-16
+
+Notifications cover approvals awaiting a decision, failed runs, finished manual runs and
+workflow `notify` messages:
+
+- **Delivery:** in-app only, because no email provider is configured.
+- **Recipients:** approval notices go to project approvers other than the run's identity.
+- **Muting:** people can mute each kind. Pending approvals still appear on the Approvals page.
