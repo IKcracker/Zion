@@ -466,4 +466,36 @@ describe("Phase 4 acceptance", () => {
     expect(other.body.data.memories).toEqual([]);
     expect((await call("carol", "GET", `/projects/${ids.projectA}/decisions`)).status).toBe(404);
   });
+
+  it("lets an account be deleted after it proposed and edited a memory", async () => {
+    const list = await call("dev", "GET", `/projects/${ids.projectA}/memories`);
+    const id = list.body.data.memories[0].id as string;
+    // The proposer edits their own (unverified) memory, so both columns name them.
+    const edited = await call("dev", "PATCH", `/memories/${id}`, {
+      statement: "Deploys: Thursdays.",
+    });
+    expect(edited.status).toBe(200);
+    const before = await tdb.privileged.query<{ proposedBy: string; editedBy: string }>(
+      `select proposed_by as "proposedBy", edited_by as "editedBy" from public.project_memories where id = $1`,
+      [id],
+    );
+    expect(before.rows[0]).toEqual({ proposedBy: users.dev!.id, editedBy: users.dev!.id });
+    // A member cannot blank the proposer to get round the four-eyes rule.
+    await expect(
+      tdb.privileged.query("update public.project_memories set proposed_by = null where id = $1", [
+        id,
+      ]),
+    ).rejects.toThrow(/scope and source cannot change/);
+
+    await tdb.privileged.query("delete from auth.users where id = $1", [users.dev!.id]);
+    const after = await tdb.privileged.query(
+      `select proposed_by as "proposedBy", edited_by as "editedBy", statement from public.project_memories where id = $1`,
+      [id],
+    );
+    expect(after.rows[0]).toEqual({
+      proposedBy: null,
+      editedBy: null,
+      statement: "Deploys: Thursdays.",
+    });
+  });
 });
