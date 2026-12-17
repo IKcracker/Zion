@@ -4,9 +4,16 @@ import Link from "next/link";
 import { formatDateTime, formatDuration, formatUsd, label, RUN_TONE } from "@/lib/format";
 import type { AgentRun, AutomationSummary, WorkflowRun } from "@/lib/types";
 
-export function AgentRunList({ runs, orgSlug }: { runs: AgentRun[]; orgSlug: string }) {
-  if (runs.length === 0)
-    return <p className="px-5 pb-4 text-sm text-muted-foreground">No runs yet.</p>;
+export function AgentRunList({
+  runs,
+  orgSlug,
+  empty = "No runs yet.",
+}: {
+  runs: AgentRun[];
+  orgSlug: string;
+  empty?: string;
+}) {
+  if (runs.length === 0) return <p className="px-5 pb-4 text-sm text-muted-foreground">{empty}</p>;
   return (
     <div className="divide-y divide-border">
       {runs.map((r) => (

@@ -55,6 +55,7 @@ const WORKSPACE_PAGES = [
   "notifications",
   "reports",
   "usage",
+  "agent-runs",
   "activity",
   "team",
   "settings",

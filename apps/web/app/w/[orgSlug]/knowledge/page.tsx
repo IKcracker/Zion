@@ -14,10 +14,12 @@ import { Suspense } from "react";
 import { createCollection } from "@/app/knowledge-actions";
 import { ActionForm } from "@/components/action-form";
 import { Disclosure, ListSkeleton, PageHeader } from "@/components/page";
+import { ScopeNotice } from "@/components/scope-notice";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { formatDateTime, SCOPE_LABEL } from "@/lib/format";
-import type { Client, KnowledgeCollection, Project } from "@/lib/types";
+import { getScope } from "@/lib/scope";
+import type { Client, KnowledgeCollection } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Knowledge base" };
 
@@ -41,15 +43,28 @@ async function Collections({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
   const mayManageProjects = can(org.role, "projects.manage", { assigned: true });
-  const [{ collections, canCreateShared }, clients, projects] = await Promise.all([
+  const [{ collections: all, canCreateShared }, clients, scope] = await Promise.all([
     apiGet<{ collections: KnowledgeCollection[]; canCreateShared: boolean }>(
       `/knowledge/collections${qs({ organisationId: org.id })}`,
     ),
     can(org.role, "clients.create")
       ? apiGet<Client[]>(`/clients${qs({ organisationId: org.id })}`)
       : [],
-    mayManageProjects ? apiGet<Project[]>(`/projects${qs({ organisationId: org.id })}`) : [],
+    getScope(org.id),
   ]);
+  const projects = mayManageProjects ? scope.projects : [];
+  // With a header project (D-075): what that project's assistant can cite, which is the shared
+  // collections, its client's and its own. Environments do not apply to knowledge.
+  const working = scope.project;
+  const collections = working
+    ? all.filter(
+        (c) =>
+          c.scope === "organisation" ||
+          (c.scope === "client" && c.clientId === working.clientId) ||
+          (c.scope === "project" && c.projectId === working.id),
+      )
+    : all;
+  const newTarget = projects.some((p) => p.id === working?.id) ? `project:${working!.id}` : "";
   const groups = (["organisation", "client", "project"] as const)
     .map((scope) => ({ scope, items: collections.filter((c) => c.scope === scope) }))
     .filter((g) => g.items.length > 0);
@@ -65,7 +80,7 @@ async function Collections({ params }: Pick<Props, "params">) {
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Belongs to" htmlFor="kc-target">
-                <Select id="kc-target" name="target" required defaultValue="">
+                <Select id="kc-target" name="target" required defaultValue={newTarget}>
                   <option value="" disabled>
                     Choose…
                   </option>
@@ -109,9 +124,19 @@ async function Collections({ params }: Pick<Props, "params">) {
         </Disclosure>
       )}
 
+      <ScopeNotice
+        scope={scope}
+        organisationId={org.id}
+        shown={collections.length}
+        total={all.length}
+        noun="collections"
+        relation="available to"
+        environments="ignored"
+      />
+
       {groups.length === 0 ? (
         <EmptyState
-          title="No knowledge yet"
+          title={working ? `No knowledge available to ${working.name}` : "No knowledge yet"}
           description="Create a collection, then upload PDFs, Word documents, Markdown or text, or write articles."
         />
       ) : (

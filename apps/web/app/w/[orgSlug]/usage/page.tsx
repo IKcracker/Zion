@@ -14,10 +14,12 @@ import { deleteUsageLimit, setUsageLimit } from "@/app/ai-actions";
 import { ActionForm } from "@/components/action-form";
 import { DailySpendChart } from "@/components/daily-spend-chart";
 import { Disclosure, ListSkeleton, PageHeader } from "@/components/page";
+import { ScopeNotice } from "@/components/scope-notice";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { formatDate, formatTokens, formatUsd, label, PROVIDER_LABEL } from "@/lib/format";
-import type { Project, UsageLimit, UsageSummary } from "@/lib/types";
+import { getScope } from "@/lib/scope";
+import type { UsageLimit, UsageSummary } from "@/lib/types";
 
 export const metadata: Metadata = { title: "AI usage" };
 
@@ -40,25 +42,56 @@ export default function UsagePage({ params }: Props) {
 async function Usage({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
-  const [usage, projects] = await Promise.all([
-    apiGet<UsageSummary>(`/usage${qs({ organisationId: org.id })}`),
-    apiGet<Project[]>(`/projects${qs({ organisationId: org.id })}`),
-  ]);
+  // With a header project (D-075) the API narrows every figure, the caller's own spend and the
+  // limits to that project; the organisation's total stays for context.
+  const scope = await getScope(org.id);
+  const { projects, project } = scope;
+  const usage = await apiGet<UsageSummary>(
+    `/usage${qs({ organisationId: org.id, projectId: scope.projectId ?? undefined })}`,
+  );
   const projectSpend = new Map(usage.projects.map((p) => [p.projectId, p.spend]));
   const spendFor = (limit: UsageLimit) =>
     limit.projectId ? (projectSpend.get(limit.projectId) ?? 0) : usage.organisationSpend;
-  const scopeNote = {
-    organisation: "All usage in the organisation.",
-    projects: "Usage in the projects you manage, plus your own.",
-    self: "Your own usage.",
-  }[usage.scope];
+  const scopeNote = (
+    project
+      ? {
+          organisation: "All usage in this project.",
+          projects: "Usage in this project if you manage it, plus your own.",
+          self: "Your own usage in this project.",
+        }
+      : {
+          organisation: "All usage in the organisation.",
+          projects: "Usage in the projects you manage, plus your own.",
+          self: "Your own usage.",
+        }
+  )[usage.scope];
 
   return (
     <div className="grid gap-6">
+      <ScopeNotice
+        scope={scope}
+        organisationId={org.id}
+        noun="AI usage"
+        relation="for"
+        environments="ignored"
+      />
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Organisation, this month" value={formatUsd(usage.organisationSpend)} />
-        <Stat label="You, this month" value={formatUsd(usage.mySpend)} />
-        <Stat label="Month started" value={formatDate(usage.monthStart)} />
+        {project ? (
+          <>
+            <Stat
+              label={`${project.name}, this month`}
+              value={formatUsd(projectSpend.get(project.id) ?? 0)}
+            />
+            <Stat label="You, in this project" value={formatUsd(usage.mySpend)} />
+            <Stat label="Organisation, this month" value={formatUsd(usage.organisationSpend)} />
+          </>
+        ) : (
+          <>
+            <Stat label="Organisation, this month" value={formatUsd(usage.organisationSpend)} />
+            <Stat label="You, this month" value={formatUsd(usage.mySpend)} />
+            <Stat label="Month started" value={formatDate(usage.monthStart)} />
+          </>
+        )}
       </div>
 
       <Card>
@@ -98,15 +131,18 @@ async function Usage({ params }: Pick<Props, "params">) {
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Breakdown
-          title="By client"
-          rows={usage.byClient.map((r) => ({
-            key: r.clientId,
-            name: r.clientName,
-            detail: `${r.calls} calls`,
-            cost: r.costUsd,
-          }))}
-        />
+        {/* One project has one client: the row would only repeat the total. */}
+        {!project && (
+          <Breakdown
+            title="By client"
+            rows={usage.byClient.map((r) => ({
+              key: r.clientId,
+              name: r.clientName,
+              detail: `${r.calls} calls`,
+              cost: r.costUsd,
+            }))}
+          />
+        )}
         <Breakdown
           title="By purpose"
           rows={usage.byPurpose.map((r) => ({
@@ -193,7 +229,7 @@ async function Usage({ params }: Pick<Props, "params">) {
                     htmlFor="limit-scope"
                     hint="Saving an existing scope replaces its limit."
                   >
-                    <Select id="limit-scope" name="projectId" defaultValue="">
+                    <Select id="limit-scope" name="projectId" defaultValue={project?.id ?? ""}>
                       <option value="">Whole organisation</option>
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -281,7 +317,7 @@ async function Usage({ params }: Pick<Props, "params">) {
         </CardContent>
       </Card>
 
-      {usage.projects.length > 0 && (
+      {!project && usage.projects.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>By project</CardTitle>

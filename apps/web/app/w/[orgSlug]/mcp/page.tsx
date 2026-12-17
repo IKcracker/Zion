@@ -84,7 +84,7 @@ async function Connections({ params }: Pick<Props, "params">) {
         shown={connections.length}
         total={all.length}
         noun="servers"
-        projectWide={false}
+        environments="filtered"
       />
 
       {connections.length === 0 ? (
