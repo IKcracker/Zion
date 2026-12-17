@@ -839,3 +839,43 @@ The brief is recorded in `docs/DESIGN_SYSTEM.md` and `docs/UI_UX_SPECIFICATION.m
 - **Libraries not added yet:** TanStack Table, React Hook Form, Recharts, React Flow, Monaco and
   the Vercel AI SDK, each until its screen is built (UI_UX_SPECIFICATION §10). The AI SDK would
   duplicate the provider abstraction.
+
+## D-075 — Header project and environment switchers: a remembered working scope · Accepted · 2026-12-17
+
+The brief asks for a project switcher and an environment switcher in the header, with the
+selected client, project and environment visible at all times. A switcher that changed nothing
+would be a non-functional control, so the choice has to do something.
+
+**Choice: a working scope, as in Sentry and Datadog.** The person picks a project, and optionally
+one of its environments. Zion remembers the choice per organisation in a cookie
+(`zion-scope-<organisation id>`, a year, `SameSite=Lax`). Then:
+
+- **Lists of project work filter to it:** MCP servers, AI conversations, agents, workflows,
+  reports and schedules. A notice above each list says how many items are shown out of how many,
+  and has a "Show all projects" button. With an environment chosen, items in that environment
+  are kept, plus items for the whole project (a conversation without tools, a ticket with no
+  environment).
+- **Pages with their own project control start from it:** the Support inbox's project filter and
+  the Debugging Centre's project and environment.
+- **New-item forms default to it:** new conversation, new ticket, the MCP wizard, new agent,
+  workflow, report and schedule.
+- **Project pages:** the page's project is the scope. Picking another project goes to the same
+  page of that project, and opening a project page makes it the remembered project, as in Vercel
+  and Linear.
+- **Approvals are not filtered:** an approver must not miss a production request because of an
+  earlier choice.
+- **Overview and organisation pages are not filtered:** usage and administration are not
+  filtered either.
+
+**The scope is a preference, never authorisation.** Pages still fetch through the API, which
+applies its own rules, and the scope only narrows what comes back. A stored project or
+environment the person can no longer see is ignored. The browser writes the cookie, so no server
+action is needed.
+
+**Why not the address bar?** `?project=` on every link would have to be carried through every
+page and form. A shared link does not carry the scope; the person opening it sees their own
+scope, and the notice says so.
+
+**API:** `GET /environments?organisationId=` lists every environment the caller can see. RLS
+applies the same rules as `/projects/:id/environments`. The header, the AI and MCP pickers and
+the Debugging Centre now make two requests instead of one per project.

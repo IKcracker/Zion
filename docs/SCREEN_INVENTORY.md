@@ -78,7 +78,6 @@ From the brief; each waits for its backend phase:
 
 - **Workspace:**
   - Tasks, with milestones and requirements inside projects.
-  - A project switcher and environment switcher in the header.
 - **Development and Support:**
   - Repositories (connected repositories and code browser).
   - Code Review with side-by-side and unified diffs (Monaco).

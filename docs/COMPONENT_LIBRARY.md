@@ -18,6 +18,7 @@ Check here before adding a component. Extend an existing one rather than copying
 | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent` | `rounded-lg`, bordered. For forms and single records; overviews use `Panel`.                                                                                        |
 | `Input`, `Textarea`, `Select`, `Checkbox`, `Label`, `Field`         | `Field` pairs a label, hint and error. Focus ring `ring/20`; `aria-invalid` turns the field red.                                                                    |
 | `DropdownMenu` family                                               | Radix menu: arrow keys, typeahead, focus return. `DropdownMenuItem variant="destructive"`. Put links inside with `asChild`.                                         |
+| `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverClose`       | Radix popover: focus trap, Esc, outside click, focus return. Used for the project switcher's search list.                                                           |
 | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider`    | Radix tooltip. The shell provides `TooltipProvider`. Only for supplementary text, never as the only label.                                                          |
 | `Sheet`, `SheetTrigger`, `SheetContent`, `SheetClose`               | Radix dialog that slides in from the left. Unlike a native modal `<dialog>`, Radix menus opened inside it still work. `title` is required (read by screen readers). |
 | `Kbd`                                                               | A key, as in "Ctrl K".                                                                                                                                              |
@@ -27,17 +28,18 @@ Check here before adding a component. Extend an existing one rather than copying
 
 ## Shell (`apps/web/components`)
 
-| Component                                                                                                        | File                    | Notes                                                                                                                  |
-| ---------------------------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `SidebarProvider`, `Sidebar`, `SidebarToggle`, `SidebarSearch`, `SidebarFooter`, `SidebarExpanded`, `useSidebar` | `sidebar.tsx`           | Collapsed state saved per browser; Ctrl/⌘ B. `SidebarExpanded` forces the full layout (mobile sheet).                  |
-| `WorkspaceNav`, `WorkspaceBreadcrumbs`, `WORKSPACE_SECTIONS`, `locate`                                           | `workspace-nav.tsx`     | The single list of destinations (sidebar, breadcrumb and command palette all read it). The longest matching path wins. |
-| `OrgSwitcher`, `OrgMark`                                                                                         | `org-switcher.tsx`      | Radix menu of organisations; `OrgMark` is the initial on a brand square.                                               |
-| `CommandMenu`, `CommandMenuTrigger`                                                                              | `command-menu.tsx`      | One palette per page; any trigger opens it through a window event. Combobox and listbox pattern.                       |
-| `HeaderIndicators`                                                                                               | `header-indicators.tsx` | Approvals waiting (only when above zero) and the notifications bell with its unread count.                             |
-| `UserMenu`, `UserMenuDropdown`                                                                                   | `user-menu*.tsx`        | Server part reads the profile; client part is the menu. Sign out submits a form kept outside the menu.                 |
-| `MobileMenu`                                                                                                     | `mobile-menu.tsx`       | The navigation in a `Sheet` below 768px; following a link closes it.                                                   |
-| `AppFrame`                                                                                                       | `app-frame.tsx`         | The frame for pages outside a workspace (account, workspaces).                                                         |
-| `Logo`, `LogoMark`                                                                                               | `logo.tsx`              | The Z mark on a brand square and the word "Zion" (`translate="no"`).                                                   |
+| Component                                                                                                        | File                    | Notes                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `SidebarProvider`, `Sidebar`, `SidebarToggle`, `SidebarSearch`, `SidebarFooter`, `SidebarExpanded`, `useSidebar` | `sidebar.tsx`           | Collapsed state saved per browser; Ctrl/⌘ B. `SidebarExpanded` forces the full layout (mobile sheet).                                  |
+| `WorkspaceNav`, `WorkspaceBreadcrumbs`, `WORKSPACE_SECTIONS`, `locate`                                           | `workspace-nav.tsx`     | The single list of destinations (sidebar, breadcrumb and command palette all read it). The longest matching path wins.                 |
+| `OrgSwitcher`, `OrgMark`                                                                                         | `org-switcher.tsx`      | Radix menu of organisations; `OrgMark` is the initial on a brand square.                                                               |
+| `CommandMenu`, `CommandMenuTrigger`                                                                              | `command-menu.tsx`      | One palette per page; any trigger opens it through a window event. Combobox and listbox pattern.                                       |
+| `HeaderIndicators`                                                                                               | `header-indicators.tsx` | Approvals waiting (only when above zero) and the notifications bell with its unread count.                                             |
+| `UserMenu`, `UserMenuDropdown`                                                                                   | `user-menu*.tsx`        | Server part reads the profile; client part is the menu. Sign out submits a form kept outside the menu.                                 |
+| `ScopeSwitcher`, `ClearScopeButton`                                                                              | `scope-switcher.tsx`    | Header project (searchable popover, combobox pattern) and environment (menu). Writes the scope cookie and re-renders the page (D-075). |
+| `MobileMenu`                                                                                                     | `mobile-menu.tsx`       | The navigation in a `Sheet` below 768px; following a link closes it.                                                                   |
+| `AppFrame`                                                                                                       | `app-frame.tsx`         | The frame for pages outside a workspace (account, workspaces).                                                                         |
+| `Logo`, `LogoMark`                                                                                               | `logo.tsx`              | The Z mark on a brand square and the word "Zion" (`translate="no"`).                                                                   |
 
 ## Page building blocks
 
@@ -50,6 +52,7 @@ Check here before adding a component. Extend an existing one rather than copying
 | `Panel`, `PanelLink`, `PanelEmpty` | `panel.tsx`                        | Bordered section with a title row; the main overview pattern.                                                  |
 | `ActionForm`                       | `action-form.tsx`                  | Server-action form: pending spinner, field errors bound to inputs, focus on the first error, `confirm` dialog. |
 | `PasswordInput`                    | `password-input.tsx`               | Show and hide toggle with `aria-pressed`.                                                                      |
+| `ScopeNotice`                      | `scope-notice.tsx`                 | "Showing n of m … in Project · Environment" with "Show all projects", above a list that follows the scope.     |
 | `TabNav`, `StatStrip`              | `page.tsx`                         | Underlined link tabs (`?tab=`, counts, alert dot); a row of summary figures with an optional tone.             |
 | `PanelSection`, `PanelRow`         | `side-panel.tsx`                   | Collapsible right-panel section (native `<details>`) and a label/value row. Used by the AI and ticket panels.  |
 | `Markdown`, `DocMarkdown`          | `markdown.tsx`, `doc-markdown.tsx` | Safe Markdown rendering for AI replies and docs. Tables and code scroll with `scrollRegion`.                   |
@@ -75,4 +78,3 @@ From the brief, added when their screens are built:
   (React Flow).
 - **Data views:** `DataTable` (TanStack Table: sort, filter, column visibility, pagination),
   `ChartPanel` (Recharts).
-- **Switchers:** `ProjectSwitcher` and `EnvironmentSwitcher` in the header.

@@ -1511,3 +1511,54 @@ mirrors the server rule in the browser and does not replace it.
 The unit and integration tests were not run: nothing under them changed. A temporary review
 organisation and account were created for the screenshots and audit and then deleted (back to 11
 organisations and 25 accounts).
+
+### Header project and environment switchers (ZION-128, D-075) · 2026-12-17
+
+**Built**
+
+- **Working scope:** a project and an optional environment per organisation, remembered in a
+  cookie, shown after the sidebar toggle on every workspace page.
+  - The project switcher is a searchable popover grouped by client, with "All projects", "Open
+    project" and "Manage projects".
+  - The environment switcher is a menu with a dot per kind and a lock on restricted environments.
+    Production is tinted red.
+  - On phones both sit in the menu under the organisation.
+  - On a project page the page's project is the scope. Picking another project goes to the same
+    page of that project.
+- **Pages that follow it:**
+  - Filtered, with a "Showing n of m" notice and "Show all projects": MCP Manager, AI
+    conversations, agents, workflows, reports and schedules.
+  - Starting from it: the Support inbox's project filter and the Debugging Centre's project and
+    environment.
+  - Defaulting to it: new conversation, new ticket, the MCP wizard, new agent, workflow, report
+    and schedule.
+  - Not filtered: approvals, so production requests are never hidden.
+- **API:** `GET /environments?organisationId=` lists the environments the caller can see (RLS).
+  The AI and MCP environment pickers and the Debugging Centre use it, so they make two requests
+  instead of one per project.
+- **Shared pieces:**
+  - `Popover` in `packages/ui`, on Radix, which was already installed.
+  - `ScopeSwitcher`, `ScopeNotice`, `lib/scope.ts` and `lib/scope-shared.ts`.
+  - `--cookie` for `scripts/a11y/audit.mjs`.
+- **Small fixes:**
+  - "UAT" no longer reads "Uat".
+  - The new-conversation picker no longer says "Production (Production)".
+  - The project page's environments card has an anchor for "Manage environments".
+
+**Security:** the scope narrows what is shown and is never used for authorisation; every list
+still comes through the API. A forged or stale cookie naming a project the person cannot see is
+ignored. The new endpoint relies on the same RLS as the per-project list.
+
+**Checks (actually run)**
+
+| Check                                                                                            | Result                                                   |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `tenant-isolation.test.ts`, with new `/environments` assertions                                  | 5/5                                                      |
+| `turbo run lint typecheck build` for `@zion/web`, `@zion/api`, `@zion/ui`                        | 25/25 tasks                                              |
+| Accessibility audit with Freight tracker · Production chosen: dark, light (32 pages), phone (30) | 0 WCAG A/AA violations                                   |
+| Browser: type "freight" in the picker and press Enter on the MCP list                            | Cookie set; list re-rendered as "Showing 1 of 2 servers" |
+| Browser: switch project on a project's Knowledge page                                            | Went to the other project's Knowledge page               |
+| Screenshots, desktop dark and light, 390 px phone                                                | No console errors; nothing wider than the screen         |
+
+A temporary review organisation with three projects was created for the checks and then deleted
+(back to 11 organisations and 25 accounts).

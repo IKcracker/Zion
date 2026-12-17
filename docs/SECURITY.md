@@ -306,3 +306,13 @@ Report suspected vulnerabilities privately to the repository owner. Do not open 
   dependencies. CI builds them but never pushes them.
 - `pnpm --filter @zion/api ops preflight --target staging|production` checks a staging or production configuration, the database and Redis
   before traffic. It reports problems without printing values.
+
+## Working scope (D-075)
+
+- The header's project and environment are a display preference in a cookie, never
+  authorisation. Every list still comes from the API with its own access checks; the scope only
+  narrows what is shown, and a stored id the person cannot see is ignored.
+- `GET /environments?organisationId=` relies on the same RLS as the per-project list: hidden
+  projects and restricted environments the caller is not a member of are left out. The tenant
+  isolation test checks that, and that a non-member gets a 404.
+- Approvals are never filtered by the scope, so production requests stay visible.

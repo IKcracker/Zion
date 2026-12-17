@@ -70,6 +70,7 @@ List endpoints take `?organisationId=` and verify membership server-side.
 | GET, PATCH         | `/projects/:id`                                | GET adds `viewerRole`, `viewerCanManage`                    |
 | GET, POST, DELETE  | `/projects/:id/members[/:userId]`              | Project assignment                                          |
 | GET, POST          | `/projects/:id/environments`                   | Restricted environments: admins only create                 |
+| GET                | `/environments?organisationId=`                | Every environment the caller can see (RLS), for the header  |
 | GET, PATCH, DELETE | `/environments/:id`                            | Protection flags admin-only; production cannot be deleted   |
 | GET, POST, DELETE  | `/environments/:id/members[/:userId]`          | Access to restricted environments                           |
 | GET                | `/audit-logs?organisationId=&limit=&cursor=`   | owner/admin; keyset pagination, `meta.nextCursor`           |

@@ -28,6 +28,10 @@ The main journeys through Zion, step by step, with the screens they use
    developers and add documentation.
 4. The project's status and health appear in the Overview projects table and under "Needs
    attention" when the project is at risk or off track.
+5. To work in one project, pick it in the header (and an environment if you like). MCP servers,
+   conversations, agents, workflows and reports then show that project, with a notice and "Show
+   all projects"; new items start there. Opening a project page also makes it the working
+   project.
 
 ## 3. Connect an MCP server
 
@@ -113,6 +117,7 @@ The main journeys through Zion, step by step, with the screens they use
 
 - **Ctrl/⌘ K, then type a page name, then Enter:** go anywhere.
 - **Ctrl/⌘ B:** collapse the sidebar for a wider work area.
+- **Header project switcher:** type to filter, arrow keys to move, Enter to choose, Esc to close.
 - **In the Support Desk:** j and k move through the inbox, / searches it, Ctrl/⌘ Enter sends
   from the composer.
 - **In the AI Workspace:** Enter sends and Shift+Enter adds a new line. The context panel button
