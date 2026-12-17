@@ -102,6 +102,8 @@ const ALIASES: Record<string, { href: string; singular: string }> = {
   "/knowledge/documents": { href: "/knowledge", singular: "Document" },
 };
 
+const FIXED_PAGES: Record<string, string> = { access: "Access tokens", settings: "Settings" };
+
 /** How many things wait for a person behind a destination, keyed by its href. */
 export type NavBadges = Partial<Record<"/approvals", number>>;
 
@@ -282,7 +284,6 @@ export function WorkspaceBreadcrumbs() {
   const here = locate(pathname, base);
   if (!here) return null;
   const { section, item, nested } = here;
-  const leaf = here.leaf ?? item.singular ?? "Details";
   // A record's own sub-pages (/projects/:id/knowledge) add one more step.
   const sub = here.leaf
     ? []
@@ -290,6 +291,14 @@ export function WorkspaceBreadcrumbs() {
         .slice((base + item.href).length)
         .split("/")
         .filter(Boolean);
+  // Fixed pages under a list (/mcp/new, /mcp/access, /ai/settings) are not records.
+  const leaf =
+    here.leaf ??
+    (sub[0] === "new"
+      ? `New ${(item.singular ?? "item").toLowerCase()}`
+      : sub[0] && FIXED_PAGES[sub[0]]) ??
+    item.singular ??
+    "Details";
   const subPage = sub.length > 1 ? sub.at(-1) : undefined;
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">

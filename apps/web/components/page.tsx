@@ -98,3 +98,85 @@ export function ViewTabs({
     </nav>
   );
 }
+
+/**
+ * Underlined section tabs for a detail page (Linear / Vercel). Each tab is a link, so a tab is a
+ * shareable URL and the browser's back button moves between tabs.
+ */
+export function TabNav({
+  label,
+  items,
+}: {
+  label: string;
+  items: { href: string; label: string; active: boolean; count?: number; alert?: boolean }[];
+}) {
+  return (
+    <nav aria-label={label} className="mb-6 flex gap-1 overflow-x-auto border-b border-border">
+      {items.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          scroll={false}
+          aria-current={item.active ? "page" : undefined}
+          className={cn(
+            "relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-t-md px-2.5 text-[13px] whitespace-nowrap transition-colors",
+            item.active
+              ? "font-medium text-foreground after:absolute after:inset-x-1.5 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary"
+              : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+          )}
+        >
+          {item.label}
+          {item.count !== undefined && (
+            <span
+              className={cn(
+                "rounded-full px-1.5 text-[11px] tabular-nums",
+                item.alert ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground",
+              )}
+            >
+              {item.count}
+            </span>
+          )}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** A row of key figures on one bordered strip (no links): the top of a list or detail page. */
+export function StatStrip({
+  label,
+  items,
+}: {
+  label: string;
+  items: { name: string; value: ReactNode; note?: ReactNode; tone?: "warning" | "error" }[];
+}) {
+  return (
+    <section aria-label={label} className="overflow-hidden rounded-lg border border-border">
+      <dl className="flex flex-wrap gap-px bg-border">
+        {items.map((item) => (
+          <div
+            key={item.name}
+            className="flex grow basis-[45%] flex-col gap-1 bg-surface px-4 py-3 sm:basis-[30%] lg:basis-0"
+          >
+            <dt className="text-xs text-muted-foreground">{item.name}</dt>
+            <dd className="text-xl font-semibold tracking-tight tabular-nums">{item.value}</dd>
+            {item.note && (
+              <dd
+                className={cn(
+                  "text-xs",
+                  item.tone === "error"
+                    ? "text-destructive"
+                    : item.tone === "warning"
+                      ? "text-warning"
+                      : "text-muted-foreground",
+                )}
+              >
+                {item.note}
+              </dd>
+            )}
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}

@@ -2,43 +2,9 @@ import { StatusBadge } from "@zion/ui/components/status-badge";
 import { cn } from "@zion/ui/lib/utils";
 import { BookOpen, FolderKanban, Gauge, Server, ShieldCheck, Wrench } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { PanelRow as Row, PanelSection as Section } from "@/components/side-panel";
 import { formatTokens, formatUsd, label, TOOL_CALL_TONE } from "@/lib/format";
 import type { ConversationDetail, ConversationHistory } from "@/lib/types";
-
-function Section({
-  title,
-  icon: Icon,
-  children,
-  count,
-}: {
-  title: string;
-  icon: typeof BookOpen;
-  children: ReactNode;
-  count?: number;
-}) {
-  return (
-    <details open className="group border-b border-border">
-      <summary className="flex h-10 cursor-pointer list-none items-center gap-2 px-4 text-[13px] font-medium marker:hidden hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
-        <Icon aria-hidden className="size-4 text-muted-foreground" />
-        <span className="flex-1">{title}</span>
-        {count !== undefined && (
-          <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
-        )}
-      </summary>
-      <div className="px-4 pb-4">{children}</div>
-    </details>
-  );
-}
-
-function Row({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-1 text-[13px]">
-      <dt className="shrink-0 text-muted-foreground">{name}</dt>
-      <dd className="min-w-0 truncate text-right">{children}</dd>
-    </div>
-  );
-}
 
 /**
  * The AI Workspace's right panel: what the assistant is working with in this conversation. It

@@ -66,7 +66,7 @@ export function AiWorkspaceFrame({
             <PanelRight aria-hidden className="size-4" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pt-6 md:px-6">
             {children}
           </div>
@@ -75,7 +75,7 @@ export function AiWorkspaceFrame({
       {!hidden && (
         <aside
           aria-label="Conversation context"
-          className="hidden min-h-0 overflow-y-auto border-l border-border bg-sidebar/60 xl:block"
+          className="relative hidden min-h-0 overflow-y-auto border-l border-border bg-sidebar/60 xl:block"
         >
           {context}
         </aside>
@@ -131,7 +131,10 @@ export function ConversationRail({
           />
         </label>
       </div>
-      <nav aria-label="Conversation history" className="min-h-0 flex-1 overflow-y-auto p-2">
+      <nav
+        aria-label="Conversation history"
+        className="relative min-h-0 flex-1 overflow-y-auto p-2"
+      >
         <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">Recent</p>
         {shown.length === 0 ? (
           <p className="px-2 py-4 text-[13px] text-muted-foreground">

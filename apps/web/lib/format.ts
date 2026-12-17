@@ -44,6 +44,29 @@ export const formatDate = (value: string | null | undefined) =>
 export const formatDateTime = (value: string | null | undefined) =>
   value ? `${dateTimeFormat.format(new Date(value))} UTC` : "—";
 
+/**
+ * Compact age for dense lists: "now", "5m", "3h", "2d", then a short date. Rendered on the server and
+ * again in the browser, so callers mark the element with suppressHydrationWarning.
+ */
+export function formatRelative(value: string | null | undefined, now = Date.now()): string {
+  if (!value) return "—";
+  const seconds = Math.max(0, Math.round((now - new Date(value).getTime()) / 1000));
+  if (seconds < 60) return "now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`;
+  if (seconds < 7 * 86_400) return `${Math.floor(seconds / 86_400)}d`;
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/** Up to two initials for an avatar: "Ada Lovelace" → "AL", "ops@acme.test" → "O". */
+export function initialsOf(name: string | null | undefined): string {
+  const words = (name ?? "")
+    .replace(/@.*/, "")
+    .split(/[\s._-]+/)
+    .filter(Boolean);
+  return (words.length > 1 ? words[0]![0]! + words[1]![0]! : (words[0]?.[0] ?? "?")).toUpperCase();
+}
+
 export const displayName = (person: { fullName: string | null; email: string }) =>
   person.fullName || person.email;
 
