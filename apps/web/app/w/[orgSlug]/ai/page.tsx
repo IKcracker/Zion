@@ -16,10 +16,13 @@ import { createConversation } from "@/app/ai-actions";
 import { ActionForm } from "@/components/action-form";
 import { ScopePicker } from "@/components/mcp-forms";
 import { ListSkeleton, PageHeader } from "@/components/page";
+import { ScopeNotice } from "@/components/scope-notice";
 import { getAiModels, getConversationScopes } from "@/lib/ai";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
+import { getScope } from "@/lib/scope";
+import { inScope } from "@/lib/scope-shared";
 import type { Conversation } from "@/lib/types";
 
 export const metadata: Metadata = { title: "AI workspace" };
@@ -68,13 +71,17 @@ async function Conversations({ params, searchParams }: Props) {
   const showArchived = archived === "true";
   const org = await getWorkspace(orgSlug);
   const mayChat = can(org.role, "ai.chat");
-  const [conversations, models, scopes] = await Promise.all([
+  const [all, models, scopes, scope] = await Promise.all([
     apiGet<Conversation[]>(
       `/conversations${qs({ organisationId: org.id, archived: showArchived ? "true" : undefined })}`,
     ),
     mayChat ? getAiModels(org.id) : Promise.resolve([]),
     mayChat ? getConversationScopes(org.id) : Promise.resolve([]),
+    getScope(org.id),
   ]);
+  const conversations = all.filter((c) => inScope(scope, c));
+  // A new conversation starts in the header's project, with its environment's tools if one is set.
+  const newScope = scope.projectId ? `${scope.projectId}:${scope.environmentId ?? ""}` : "";
   const usable = models.filter((m) => m.usable);
   const defaultModel = usable.find((m) => m.isDefault) ?? usable[0];
 
@@ -121,6 +128,7 @@ async function Conversations({ params, searchParams }: Props) {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <ScopePicker
                     groups={scopes}
+                    defaultValue={newScope}
                     label="Project and tools"
                     placeholder="Choose a project…"
                   />
@@ -169,9 +177,22 @@ async function Conversations({ params, searchParams }: Props) {
             {showArchived ? "Show active" : "Show archived"}
           </Link>
         </div>
+        <ScopeNotice
+          scope={scope}
+          organisationId={org.id}
+          shown={conversations.length}
+          total={all.length}
+          noun="conversations"
+        />
         {conversations.length === 0 ? (
           <EmptyState
-            title={showArchived ? "No archived conversations" : "No conversations yet"}
+            title={
+              showArchived
+                ? "No archived conversations"
+                : scope.project
+                  ? `No conversations in ${scope.project.name}`
+                  : "No conversations yet"
+            }
             description="Conversations you start, and ones teammates share with your projects, appear here."
           />
         ) : (

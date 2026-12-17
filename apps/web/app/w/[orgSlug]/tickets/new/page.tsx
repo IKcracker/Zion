@@ -8,10 +8,9 @@ import { Suspense } from "react";
 import { createTicket } from "@/app/support-actions";
 import { ActionForm } from "@/components/action-form";
 import { ListSkeleton } from "@/components/page";
-import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { label } from "@/lib/format";
-import type { Project } from "@/lib/types";
+import { getScope } from "@/lib/scope";
 
 export const metadata: Metadata = { title: "New ticket" };
 
@@ -36,7 +35,7 @@ export default function NewTicketPage({ params }: Props) {
 async function NewTicket({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
-  const projects = await apiGet<Project[]>(`/projects${qs({ organisationId: org.id })}`);
+  const { projects, projectId } = await getScope(org.id);
   return (
     <>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
@@ -78,7 +77,12 @@ async function NewTicket({ params }: Pick<Props, "params">) {
               </Field>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Project" htmlFor="projectId">
-                  <Select id="projectId" name="projectId" required>
+                  <Select
+                    id="projectId"
+                    name="projectId"
+                    required
+                    defaultValue={projectId ?? undefined}
+                  >
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.code} · {p.name}

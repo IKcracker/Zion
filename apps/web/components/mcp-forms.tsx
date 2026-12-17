@@ -18,15 +18,19 @@ export function ScopePicker({
   id = "scope",
   label = "Project environment",
   placeholder = "Choose an environment…",
+  defaultValue = "",
 }: {
   groups: ScopeGroup[];
   id?: string;
   label?: string;
   placeholder?: string;
+  /** Usually the header's scope (D-075); ignored when the picker does not offer it. */
+  defaultValue?: string;
 }) {
+  const offered = groups.some((g) => g.options.some((o) => o.value === defaultValue));
   return (
     <Field label={label} htmlFor={id}>
-      <Select id={id} name="scope" required defaultValue="">
+      <Select id={id} name="scope" required defaultValue={offered ? defaultValue : ""}>
         <option value="" disabled>
           {placeholder}
         </option>

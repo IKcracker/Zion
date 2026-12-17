@@ -90,10 +90,14 @@ const AUTH: { value: AuthType; title: string; description: string; icon: LucideI
 export function McpConnectionWizard({
   groups,
   action,
+  defaultScope = "",
 }: {
   groups: ScopeGroup[];
   action: FormAction;
+  /** The header's project and environment, when it names one of `groups` (D-075). */
+  defaultScope?: string;
 }) {
+  const offered = groups.some((g) => g.options.some((o) => o.value === defaultScope));
   const [state, formAction, pending] = useActionState<ActionState | undefined, FormData>(
     action,
     undefined,
@@ -236,7 +240,7 @@ export function McpConnectionWizard({
         <Step index={0} current={step}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Project environment" htmlFor="scope">
-              <Select id="scope" name="scope" required defaultValue="">
+              <Select id="scope" name="scope" required defaultValue={offered ? defaultScope : ""}>
                 <option value="" disabled>
                   Choose an environment…
                 </option>

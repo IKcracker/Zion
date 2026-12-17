@@ -7,7 +7,8 @@ import { createMcpConnection } from "@/app/mcp-actions";
 import { McpConnectionWizard } from "@/components/mcp-wizard";
 import { ListSkeleton, PageHeader, PermissionDenied } from "@/components/page";
 import { getWorkspace } from "@/lib/data";
-import { getScopeGroups, MAY_CONFIGURE_MCP } from "@/lib/mcp";
+import { getScopeGroups, MAY_CONFIGURE_MCP, scopeValue } from "@/lib/mcp";
+import { getScope } from "@/lib/scope";
 
 export const metadata: Metadata = { title: "Connect an MCP server" };
 
@@ -43,7 +44,7 @@ async function Wizard({ params }: Pick<Props, "params">) {
       </>
     );
   }
-  const groups = await getScopeGroups(org.id);
+  const [groups, scope] = await Promise.all([getScopeGroups(org.id), getScope(org.id)]);
   return (
     <>
       {back}
@@ -58,7 +59,11 @@ async function Wizard({ params }: Pick<Props, "params">) {
           description="MCP connections belong to a project environment. Create a project with at least one environment first, or ask to be assigned to one."
         />
       ) : (
-        <McpConnectionWizard groups={groups} action={createMcpConnection.bind(null, orgSlug)} />
+        <McpConnectionWizard
+          groups={groups}
+          defaultScope={scopeValue(scope)}
+          action={createMcpConnection.bind(null, orgSlug)}
+        />
       )}
     </>
   );

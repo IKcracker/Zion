@@ -15,10 +15,13 @@ import { createAgent } from "@/app/automation-actions";
 import { ActionForm } from "@/components/action-form";
 import { AutomationSummaryCard } from "@/components/automation";
 import { Disclosure, ListSkeleton, PageHeader } from "@/components/page";
+import { ScopeNotice } from "@/components/scope-notice";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { AUTOMATION_STATUS_TONE, formatDateTime, label, RUN_TONE } from "@/lib/format";
-import type { Agent, AgentTemplate, AutomationSummary, Project } from "@/lib/types";
+import { getScope } from "@/lib/scope";
+import { inScope } from "@/lib/scope-shared";
+import type { Agent, AgentTemplate, AutomationSummary } from "@/lib/types";
 
 export const metadata: Metadata = { title: "AI agents" };
 
@@ -55,15 +58,24 @@ async function RunsLink({ params }: Pick<Props, "params">) {
 async function Agents({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
-  const [agents, templates, projects, summary] = await Promise.all([
+  const [allAgents, templates, scope, summary] = await Promise.all([
     apiGet<Agent[]>(`/organisations/${org.id}/agents`),
     apiGet<AgentTemplate[]>(`/agent-templates${qs({ organisationId: org.id })}`),
-    apiGet<Project[]>(`/projects${qs({ organisationId: org.id })}`),
+    getScope(org.id),
     apiGet<AutomationSummary>(`/organisations/${org.id}/automation/summary`),
   ]);
+  const { projects } = scope;
+  const agents = allAgents.filter((a) => inScope(scope, a));
   return (
     <div className="grid gap-6">
       <AutomationSummaryCard summary={summary} orgSlug={orgSlug} />
+      <ScopeNotice
+        scope={scope}
+        organisationId={org.id}
+        shown={agents.length}
+        total={allAgents.length}
+        noun="agents"
+      />
       {projects.length > 0 && (
         <Disclosure summary="New agent">
           <ActionForm action={createAgent.bind(null, orgSlug)} submitLabel="Create agent">
@@ -78,7 +90,12 @@ async function Agents({ params }: Pick<Props, "params">) {
                 />
               </Field>
               <Field label="Project" htmlFor="projectId">
-                <Select id="projectId" name="projectId" required>
+                <Select
+                  id="projectId"
+                  name="projectId"
+                  required
+                  defaultValue={scope.projectId ?? undefined}
+                >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.code} · {p.name}

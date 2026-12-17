@@ -112,7 +112,7 @@ async function ProjectView({ params }: Pick<Props, "params">) {
         </p>
       )}
 
-      <Card>
+      <Card id="environments" className="scroll-mt-16">
         <CardHeader>
           <CardTitle>Environments</CardTitle>
           <CardDescription>

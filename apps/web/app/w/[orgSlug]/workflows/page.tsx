@@ -15,10 +15,13 @@ import { createWorkflow } from "@/app/automation-actions";
 import { ActionForm } from "@/components/action-form";
 import { WorkflowRunList } from "@/components/automation";
 import { Disclosure, ListSkeleton, PageHeader } from "@/components/page";
+import { ScopeNotice } from "@/components/scope-notice";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { AUTOMATION_STATUS_TONE, formatDateTime, label, RUN_TONE } from "@/lib/format";
-import type { Agent, Project, Workflow, WorkflowRun } from "@/lib/types";
+import { getScope } from "@/lib/scope";
+import { inScope } from "@/lib/scope-shared";
+import type { Agent, Workflow, WorkflowRun } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Workflows" };
 
@@ -41,15 +44,24 @@ export default function WorkflowsPage({ params }: Props) {
 async function Workflows({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
-  const [workflows, projects, agents, runs] = await Promise.all([
+  const [allWorkflows, scope, agents, runs] = await Promise.all([
     apiGet<Workflow[]>(`/organisations/${org.id}/workflows`),
-    apiGet<Project[]>(`/projects${qs({ organisationId: org.id })}`),
+    getScope(org.id),
     apiGet<Agent[]>(`/organisations/${org.id}/agents`),
     apiGet<WorkflowRun[]>(`/workflow-runs${qs({ organisationId: org.id, limit: "20" })}`),
   ]);
+  const { projects } = scope;
+  const workflows = allWorkflows.filter((w) => inScope(scope, w));
   const published = agents.filter((a) => a.currentVersion > 0 && a.status !== "archived");
   return (
     <div className="grid gap-6">
+      <ScopeNotice
+        scope={scope}
+        organisationId={org.id}
+        shown={workflows.length}
+        total={allWorkflows.length}
+        noun="workflows"
+      />
       {projects.length > 0 && (
         <Disclosure summary="New workflow">
           <ActionForm action={createWorkflow.bind(null, orgSlug)} submitLabel="Create workflow">
@@ -64,7 +76,12 @@ async function Workflows({ params }: Pick<Props, "params">) {
                 />
               </Field>
               <Field label="Project" htmlFor="projectId">
-                <Select id="projectId" name="projectId" required>
+                <Select
+                  id="projectId"
+                  name="projectId"
+                  required
+                  defaultValue={scope.projectId ?? undefined}
+                >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.code} · {p.name}

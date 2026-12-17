@@ -20,10 +20,13 @@ import {
 } from "@/app/commercial-actions";
 import { ActionForm } from "@/components/action-form";
 import { Disclosure, ListSkeleton, PageHeader } from "@/components/page";
+import { ScopeNotice } from "@/components/scope-notice";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { displayName, formatDate, formatDateTime, label, WEEKDAYS } from "@/lib/format";
-import type { Member, OrganisationPlan, Project, Report, ReportSchedule } from "@/lib/types";
+import { getScope } from "@/lib/scope";
+import { inScope } from "@/lib/scope-shared";
+import type { Member, OrganisationPlan, Report, ReportSchedule } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -48,15 +51,19 @@ async function Reports({ params }: Pick<Props, "params">) {
   const org = await getWorkspace(orgSlug);
   const scope = qs({ organisationId: org.id });
   const canSchedule = isAdminRole(org.role) || org.role === "manager" || org.role === "developer";
-  const [reports, schedules, projects, members, plan] = await Promise.all([
+  const [allReports, allSchedules, work, members, plan] = await Promise.all([
     apiGet<Report[]>(`/reports${scope}`),
     apiGet<ReportSchedule[]>(`/report-schedules${scope}`),
-    apiGet<Project[]>(`/projects${scope}`),
+    getScope(org.id),
     canSchedule ? apiGet<Member[]>(`/organisations/${org.id}/members`) : [],
     apiGet<OrganisationPlan>(`/organisations/${org.id}/plan`),
   ]);
   const base = `/w/${org.slug}`;
-  const open = projects.filter((p) => p.status !== "archived");
+  // The header's project narrows both lists and starts both forms (D-075).
+  const reports = allReports.filter((r) => inScope(work, r));
+  const schedules = allSchedules.filter((s) => inScope(work, s));
+  const open = work.projects.filter((p) => p.status !== "archived");
+  const defaultProject = open.some((p) => p.id === work.projectId) ? work.projectId! : undefined;
   const scheduleLimit = plan.entitlements.find((e) => e.key === "report_schedules");
   const atLimit =
     scheduleLimit?.limit !== null &&
@@ -65,6 +72,13 @@ async function Reports({ params }: Pick<Props, "params">) {
 
   return (
     <div className="grid gap-6">
+      <ScopeNotice
+        scope={work}
+        organisationId={org.id}
+        shown={reports.length + schedules.length}
+        total={allReports.length + allSchedules.length}
+        noun="reports and schedules"
+      />
       <Card>
         <CardHeader>
           <CardTitle>Generate a report</CardTitle>
@@ -77,7 +91,12 @@ async function Reports({ params }: Pick<Props, "params">) {
             <ActionForm action={generateReport.bind(null, org.slug)} submitLabel="Generate report">
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Project" htmlFor="report-project">
-                  <Select id="report-project" name="projectId" required>
+                  <Select
+                    id="report-project"
+                    name="projectId"
+                    required
+                    defaultValue={defaultProject}
+                  >
                     {open.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.code} · {p.name}
@@ -172,7 +191,12 @@ async function Reports({ params }: Pick<Props, "params">) {
               >
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Project" htmlFor="schedule-project">
-                    <Select id="schedule-project" name="projectId" required>
+                    <Select
+                      id="schedule-project"
+                      name="projectId"
+                      required
+                      defaultValue={defaultProject}
+                    >
                       {open.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.code} · {p.name}

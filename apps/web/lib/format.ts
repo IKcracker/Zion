@@ -1,7 +1,10 @@
 /** Display helpers shared by server-rendered pages. */
 
 const humanise = (value: string) => value.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-export const label = (value: string | null | undefined) => (value ? humanise(value) : "—");
+// Values that are acronyms read wrong when only the first letter is capitalised ("Uat").
+const ACRONYMS: Record<string, string> = { uat: "UAT" };
+export const label = (value: string | null | undefined) =>
+  value ? (ACRONYMS[value] ?? humanise(value)) : "—";
 
 export const ROLE_LABEL: Record<string, string> = {
   owner: "Owner",

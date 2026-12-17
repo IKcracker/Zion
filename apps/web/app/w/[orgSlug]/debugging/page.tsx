@@ -16,10 +16,11 @@ import { createDebugInvestigation } from "@/app/support-actions";
 import { ActionForm } from "@/components/action-form";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ListSkeleton, PageHeader } from "@/components/page";
-import { apiGet, qs } from "@/lib/api";
+import { apiGet } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { formatDateTime, INVESTIGATION_TONE, label } from "@/lib/format";
-import type { Environment, Investigation, Project } from "@/lib/types";
+import { getScope } from "@/lib/scope";
+import type { Investigation } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Debugging Centre" };
 
@@ -51,7 +52,8 @@ async function Debugging({ params, searchParams }: Props) {
   const { orgSlug } = await params;
   const requested = (await searchParams).project;
   const org = await getWorkspace(orgSlug);
-  const projects = await apiGet<Project[]>(`/projects${qs({ organisationId: org.id })}`);
+  const scope = await getScope(org.id);
+  const { projects } = scope;
   if (projects.length === 0) {
     return (
       <EmptyState
@@ -60,11 +62,14 @@ async function Debugging({ params, searchParams }: Props) {
       />
     );
   }
-  const project = projects.find((p) => p.id === requested) ?? projects[0]!;
-  const [environments, investigations] = await Promise.all([
-    apiGet<Environment[]>(`/projects/${project.id}/environments`),
-    apiGet<Investigation[]>(`/projects/${project.id}/investigations`),
-  ]);
+  // A project in the address wins; otherwise the header's project (D-075), then the first.
+  const project =
+    projects.find((p) => p.id === requested) ??
+    projects.find((p) => p.id === scope.projectId) ??
+    projects[0]!;
+  const environments = scope.environments.filter((e) => e.projectId === project.id);
+  const investigations = await apiGet<Investigation[]>(`/projects/${project.id}/investigations`);
+  const defaultEnvironment = scope.projectId === project.id ? (scope.environmentId ?? "") : "";
 
   return (
     <div className="grid gap-6">
@@ -111,7 +116,7 @@ async function Debugging({ params, searchParams }: Props) {
                 />
               </Field>
               <Field label="Environment" htmlFor="environmentId">
-                <Select id="environmentId" name="environmentId" defaultValue="">
+                <Select id="environmentId" name="environmentId" defaultValue={defaultEnvironment}>
                   <option value="">None (no tools)</option>
                   {environments.map((e) => (
                     <option key={e.id} value={e.id}>

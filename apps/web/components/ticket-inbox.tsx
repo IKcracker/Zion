@@ -54,6 +54,7 @@ export function TicketInbox({
   canTriage,
   canCreate,
   canAdmin,
+  initialProject = "",
 }: {
   orgSlug: string;
   tickets: InboxTicket[];
@@ -61,6 +62,8 @@ export function TicketInbox({
   canTriage: boolean;
   canCreate: boolean;
   canAdmin: boolean;
+  /** The header's project code (D-075): the project filter starts there and stays changeable. */
+  initialProject?: string;
 }) {
   const base = `/w/${orgSlug}/tickets`;
   const router = useRouter();
@@ -71,7 +74,7 @@ export function TicketInbox({
   );
   const [query, setQuery] = useState("");
   const [priority, setPriority] = useState("");
-  const [project, setProject] = useState("");
+  const [project, setProject] = useState(initialProject);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
 

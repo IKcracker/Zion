@@ -7,10 +7,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ListSkeleton, PageHeader, StatStrip } from "@/components/page";
+import { ScopeNotice } from "@/components/scope-notice";
 import { apiGet, qs } from "@/lib/api";
 import { getWorkspace } from "@/lib/data";
 import { formatRelative, label, MCP_HEALTH_TONE, MCP_STATUS_TONE } from "@/lib/format";
 import { MAY_CONFIGURE_MCP } from "@/lib/mcp";
+import { getScope } from "@/lib/scope";
+import { inScope } from "@/lib/scope-shared";
 import type { McpConnection } from "@/lib/types";
 
 export const metadata: Metadata = { title: "MCP Manager" };
@@ -35,9 +38,12 @@ async function Connections({ params }: Pick<Props, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
   const mayConfigure = MAY_CONFIGURE_MCP.includes(org.role);
-  const connections = await apiGet<McpConnection[]>(
-    `/mcp-connections${qs({ organisationId: org.id })}`,
-  );
+  const [all, scope] = await Promise.all([
+    apiGet<McpConnection[]>(`/mcp-connections${qs({ organisationId: org.id })}`),
+    getScope(org.id),
+  ]);
+  // The header's project and environment narrow the list (D-075); the notice says so.
+  const connections = all.filter((c) => inScope(scope, c));
   const base = `/w/${org.slug}/mcp`;
   const active = connections.filter((c) => c.status === "active");
   const healthy = active.filter((c) => c.healthStatus === "healthy").length;
@@ -72,10 +78,19 @@ async function Connections({ params }: Pick<Props, "params">) {
         }
       />
 
+      <ScopeNotice
+        scope={scope}
+        organisationId={org.id}
+        shown={connections.length}
+        total={all.length}
+        noun="servers"
+        projectWide={false}
+      />
+
       {connections.length === 0 ? (
         <EmptyState
           icon={<Server />}
-          title="No MCP servers yet"
+          title={scope.project ? `No MCP servers in ${scope.project.name}` : "No MCP servers yet"}
           description="Connect a remote MCP server to a project environment. Zion discovers its tools, you review each one, and every call is checked against policy."
           action={
             mayConfigure && (

@@ -11,6 +11,8 @@
 //   --mobile            390×844 instead of 1280×800
 //   --scheme light|dark the colour scheme to render (default dark); run both before a release
 //   --only <a,b>        audit only pages whose name is listed
+//   --cookie <n=v>      set a cookie first, e.g. zion-scope-<org-id>=<project-id>.<env-id> to
+//                       audit with the header's project and environment chosen (repeatable)
 //   [path …]            extra paths to audit, e.g. w/acme/tickets/<id>
 //
 // Without A11Y_EMAIL only the public pages are audited. Needs the local stack running, and
@@ -33,6 +35,8 @@ const base = (flag("--base") ?? "http://localhost:3000").replace(/\/$/, "");
 const only = flag("--only")?.split(",");
 const scheme = flag("--scheme") === "light" ? "light" : "dark";
 const mobile = args.includes("--mobile") && args.splice(args.indexOf("--mobile"), 1).length > 0;
+const extraCookies = [];
+for (let cookie = flag("--cookie"); cookie; cookie = flag("--cookie")) extraCookies.push(cookie);
 const [width, height] = mobile ? [390, 844] : [1280, 800];
 
 const PUBLIC_PAGES = ["", "features", "pricing", "docs", "privacy", "terms", "login", "register"];
@@ -169,6 +173,16 @@ try {
   if (process.env.A11Y_EMAIL)
     for (const [name, value] of await sessionCookies())
       await send("Network.setCookie", { name, value, url: base, path: "/", sameSite: "Lax" });
+  for (const cookie of extraCookies) {
+    const [name, ...value] = cookie.split("=");
+    await send("Network.setCookie", {
+      name,
+      value: value.join("="),
+      url: base,
+      path: "/",
+      sameSite: "Lax",
+    });
+  }
   await send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-color-scheme", value: scheme }],
   });

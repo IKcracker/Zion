@@ -5,6 +5,7 @@ import { CommandMenu, CommandMenuTrigger } from "@/components/command-menu";
 import { HeaderIndicators } from "@/components/header-indicators";
 import { MobileMenu } from "@/components/mobile-menu";
 import { OrgSwitcher } from "@/components/org-switcher";
+import { ScopeSwitcher } from "@/components/scope-switcher";
 import {
   Sidebar,
   SidebarFooter,
@@ -16,20 +17,24 @@ import { UserMenu } from "@/components/user-menu";
 import { WorkspaceBreadcrumbs, WorkspaceNav } from "@/components/workspace-nav";
 import { apiGet } from "@/lib/api";
 import { getAttention, getMe, getWorkspace } from "@/lib/data";
+import { getScope } from "@/lib/scope";
+import { encodeScope } from "@/lib/scope-shared";
 import type { OrganisationPlan } from "@/lib/types";
 
 /**
  * Workspace shell (docs/UI_UX_SPECIFICATION.md §2): a collapsible sidebar with the organisation
- * switcher, search and grouped navigation; a slim header with the breadcrumb, approvals,
- * notifications and the account menu. The frame is static; everything that needs the session
+ * switcher, search and grouped navigation; a slim header with the project and environment
+ * switchers (D-075), the breadcrumb, approvals, notifications and the account menu. The frame is static; everything that needs the session
  * streams in behind Suspense boundaries, and each page authorises its own data through the API.
  */
 export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[orgSlug]">) {
+  const orgSwitcher = (
+    <Suspense fallback={<Skeleton className="h-9" />}>
+      <Switcher params={params} />
+    </Suspense>
+  );
   const navigation = (
     <>
-      <Suspense fallback={<Skeleton className="h-9" />}>
-        <Switcher params={params} />
-      </Suspense>
       <SidebarSearch />
       <div className="pt-2">
         <Suspense fallback={<NavSkeleton />}>
@@ -47,6 +52,7 @@ export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[o
       <div className="flex min-h-full flex-1">
         <Sidebar>
           <div className="flex flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto p-2 pt-3">
+            {orgSwitcher}
             {navigation}
           </div>
           <Suspense fallback={null}>
@@ -56,8 +62,22 @@ export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[o
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Sticky, so the way back, search and your account stay in reach on long pages. */}
           <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-border bg-background/85 px-3 backdrop-blur-xl md:px-4">
-            <MobileMenu>{navigation}</MobileMenu>
+            {/* On phones the header has no room: organisation, project and environment stack here. */}
+            <MobileMenu>
+              {orgSwitcher}
+              <Suspense fallback={<Skeleton className="h-8" />}>
+                <Scope params={params} stacked />
+              </Suspense>
+              {navigation}
+            </MobileMenu>
             <SidebarToggle />
+            <span aria-hidden className="hidden h-4 w-px bg-border md:block" />
+            {/* Where you are working (project, environment), then where you are on the page. */}
+            <div className="hidden min-w-0 shrink md:block">
+              <Suspense fallback={<Skeleton className="h-7 w-40" />}>
+                <Scope params={params} />
+              </Suspense>
+            </div>
             <span aria-hidden className="hidden h-4 w-px bg-border md:block" />
             <div className="min-w-0 flex-1">
               <Suspense fallback={null}>
@@ -122,6 +142,38 @@ async function Nav({ params }: Pick<LayoutProps<"/w/[orgSlug]">, "params">) {
             }
           : {}
       }
+    />
+  );
+}
+
+/** The project and environment switchers, from everything the person can see (D-075). */
+async function Scope({
+  params,
+  stacked = false,
+}: Pick<LayoutProps<"/w/[orgSlug]">, "params"> & { stacked?: boolean }) {
+  const { orgSlug } = await params;
+  const org = await getWorkspace(orgSlug);
+  const scope = await getScope(org.id).catch(() => null);
+  if (!scope) return null;
+  return (
+    <ScopeSwitcher
+      orgSlug={org.slug}
+      organisationId={org.id}
+      stacked={stacked}
+      initial={encodeScope(scope.projectId, scope.environmentId)}
+      projects={scope.projects.map((p) => ({
+        id: p.id,
+        code: p.code,
+        name: p.name,
+        clientName: p.clientName ?? "Other",
+      }))}
+      environments={scope.environments.map((e) => ({
+        id: e.id,
+        projectId: e.projectId,
+        name: e.name,
+        kind: e.kind,
+        restricted: e.restricted,
+      }))}
     />
   );
 }

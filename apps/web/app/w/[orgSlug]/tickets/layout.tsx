@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { TicketInbox } from "@/components/ticket-inbox";
 import { apiGet, qs } from "@/lib/api";
 import { getMe, getWorkspace } from "@/lib/data";
-import type { Project, Ticket } from "@/lib/types";
+import { getScope } from "@/lib/scope";
+import type { Ticket } from "@/lib/types";
 
 /**
  * The Support Desk (docs/UI_UX_SPECIFICATION.md §7): the inbox on the left and the open ticket to
@@ -51,13 +52,16 @@ function InboxSkeleton() {
 async function Inbox({ params }: Pick<LayoutProps<"/w/[orgSlug]/tickets">, "params">) {
   const { orgSlug } = await params;
   const org = await getWorkspace(orgSlug);
-  const [{ tickets, canTriage }, me, projects] = await Promise.all([
+  const [{ tickets, canTriage }, me, { projects, project }] = await Promise.all([
     apiGet<{ tickets: Ticket[]; canTriage: boolean }>(`/tickets${qs({ organisationId: org.id })}`),
     getMe(),
-    apiGet<Project[]>(`/projects${qs({ organisationId: org.id })}`),
+    getScope(org.id),
   ]);
   return (
     <TicketInbox
+      // A new header project starts the inbox again, filtered to it.
+      key={project?.id ?? "all"}
+      initialProject={project?.code ?? ""}
       orgSlug={orgSlug}
       meId={me.profile.id}
       canTriage={canTriage}
