@@ -266,7 +266,7 @@ consistent product design (D-074), before the launch gates in D-066.
 
 (1) The images build (1.14 GB each for the services). The last change, running tsx and next
 directly as the `node` user, has not been smoke-tested in a container. (2) The workflow is
-written but has not run on GitHub yet. (3) The shell, Overview, AI Workspace, marketing pages and
-design documentation are done. The screens marked Planned in `docs/SCREEN_INVENTORY.md` are not
-(three-panel Support inbox, MCP wizard, Tasks, Repositories, code diff, workflow canvas,
-analytics).
+written but has not run on GitHub yet. (3) The shell, Overview, AI Workspace, marketing pages, design
+documentation, the three-panel Support Desk and the MCP wizard and tabbed connection page are
+done. The screens marked Planned in `docs/SCREEN_INVENTORY.md` are not (Tasks, Repositories,
+code diff, workflow canvas, analytics).

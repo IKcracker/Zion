@@ -110,26 +110,48 @@ The list is at `/w/[org]/ai`; a conversation is at `/w/[org]/ai/[id]`, in a thre
 
 ## 7. Support Desk and Debugging Centre
 
-- **Ticket list** (`/tickets`): view tabs (Open, Needs a project, All, Triage for those who
-  triage), rows with number, title, client and project, priority and status chips.
-- **Ticket detail:**
-  - Main column: description (marked as data, never instructions), AI classification
-    (suggestion only), investigations, customer replies (draft → submitted → approved by a
-    different person), then comments and history.
-  - Side column: status, priority and category.
-- **Investigation:** facts with evidence references and hypotheses (dashed, "not verified")
+The Support Desk is three panels, modelled on Plain and Intercom. It fills the page under the
+header (`data-fullbleed`).
+
+- **Inbox (left, `tickets/layout.tsx`):** stays in place while tickets change. Views Open,
+  Mine, No project (people who triage) and All, each with a count; search; priority and project
+  filters. Rows show the priority bars, subject, time, status icon, `#number · who · project`,
+  an "Approval" chip when a reply waits for approval, and the assignee's initials. j and k move
+  through the list, / focuses search. The open ticket has a primary bar.
+- **Conversation (centre):** the description is the first message, from the reporter (or the
+  client), then comments, status changes, investigations and reply drafts in time order.
+  Internal notes are amber with a lock; customer messages logged by staff are tagged. Customer
+  text is labelled as data. The composer at the bottom has three modes: Reply (creates a draft
+  for approval), Internal note and Customer message. Ctrl/⌘ Enter sends.
+- **Context (right):** the AI investigation splits **Verified** findings (each with `[E#]`
+  evidence links) from **Suspected · not yet proven** causes, then affected systems, suggested
+  resolution (risk and whether it needs approval), proposed code changes, recommended tests,
+  conflicting evidence and missing information. Below it: the customer reply's approval state,
+  ticket details (project, status, priority, category, assignee) and the AI triage suggestion.
+- **Narrow screens:** the inbox and the ticket are separate pages with a back link. Below
+  1280 px the context panel moves under the conversation, with a link to it in the header.
+- **Investigation page:** facts with evidence references and hypotheses (dashed, "not verified")
   shown separately; proposed code changes and tests; approval status.
-- **Gap against the brief:** a three-panel inbox (list | conversation | AI investigation). The
-  current two columns cover the same information. The inbox layout is the next Support Desk
-  task.
 
 ## 8. MCP Manager
 
-`/mcp` lists connections with project, environment, auth method, status and health. A
-connection page covers tools (with risk class and review), policies, execution history and
-credentials (write-only, never shown again). `/mcp/access` manages gateway tokens. Next: a
-guided setup wizard and a tabbed connection page (Overview, Tools, Resources, Permissions,
-Authentication, Logs, Health, Settings).
+Modelled on Portkey and Composio: infrastructure, not an app store.
+
+- **List (`/mcp`):** a summary strip (servers, healthy, failing, drafts, tools) and a table
+  with environment (production marked), auth, status, health and latency, tool count and last
+  check. "Connect a server" opens the wizard; "Access tokens" goes to `/mcp/access`.
+- **Wizard (`/mcp/new`):** four steps in one form: Server (environment, name with a live
+  tool-prefix preview, URL, prefix, description), Authentication (bearer, API key header or
+  none, with a write-only secret), Limits (timeout, calls per minute) and Review. Each step
+  validates before moving on; Enter moves forward; server errors link back to the step that
+  holds the field. Registering creates a draft connection.
+- **Connection (`/mcp/[id]`):** while a connection is a draft or has tools to review, a setup
+  checklist shows Register → Credential → Test → Discover tools → Review tools → Activate from
+  the connection's real state, with only the next step's action. Tabs: Overview, Tools,
+  Permissions, Authentication and Settings (people who configure MCP), Execution logs, Health
+  (status bars, oldest first, with a healthy count and median latency).
+- **No Resources tab:** the gateway exposes tools only. The Overview lists the server's
+  declared capabilities and says so.
 
 ## 9. Interaction requirements
 

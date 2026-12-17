@@ -50,20 +50,22 @@ Check here before adding a component. Extend an existing one rather than copying
 | `Panel`, `PanelLink`, `PanelEmpty` | `panel.tsx`                        | Bordered section with a title row; the main overview pattern.                                                  |
 | `ActionForm`                       | `action-form.tsx`                  | Server-action form: pending spinner, field errors bound to inputs, focus on the first error, `confirm` dialog. |
 | `PasswordInput`                    | `password-input.tsx`               | Show and hide toggle with `aria-pressed`.                                                                      |
+| `TabNav`, `StatStrip`              | `page.tsx`                         | Underlined link tabs (`?tab=`, counts, alert dot); a row of summary figures with an optional tone.             |
+| `PanelSection`, `PanelRow`         | `side-panel.tsx`                   | Collapsible right-panel section (native `<details>`) and a label/value row. Used by the AI and ticket panels.  |
 | `Markdown`, `DocMarkdown`          | `markdown.tsx`, `doc-markdown.tsx` | Safe Markdown rendering for AI replies and docs. Tables and code scroll with `scrollRegion`.                   |
 
 ## Feature components
 
-| Area         | Components                                                                                                                 | Notes                                                                                   |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| AI Workspace | `AiWorkspaceFrame`, `ConversationRail` (`ai-workspace.tsx`), `ConversationContext` (`ai-context.tsx`), `Chat` (`chat.tsx`) | Three panels. The context panel shows only the conversation's own history.              |
-| Support      | `support.tsx`                                                                                                              | Ticket, investigation, reply-draft and code-proposal pieces.                            |
-| MCP          | `mcp-forms.tsx`, `environment-card.tsx`                                                                                    | Connection, credential (write-only) and policy forms.                                   |
-| Knowledge    | `knowledge-forms.tsx`                                                                                                      | Upload and collection forms.                                                            |
-| Automation   | `automation.tsx`, `workflow-editor.tsx`, `workflow-approval.tsx`, `trigger-fields.tsx`                                     | Agents, workflow steps, approvals, triggers.                                            |
-| Billing      | `billing.tsx`, `exports.tsx`                                                                                               | Plan notices, plan cards, data exports.                                                 |
-| Usage        | `daily-spend-chart.tsx`                                                                                                    | Simple bar chart (dataviz rules: one hue, labelled axis, table fallback).               |
-| Marketing    | `marketing.tsx` (`Eyebrow`, `SectionHeader`, `PageHero`), `hero-preview.tsx`, `nav-link.tsx`                               | Marketing site only. The hero preview is labelled as an illustration with example data. |
+| Area         | Components                                                                                                                                                                                                              | Notes                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| AI Workspace | `AiWorkspaceFrame`, `ConversationRail` (`ai-workspace.tsx`), `ConversationContext` (`ai-context.tsx`), `Chat` (`chat.tsx`)                                                                                              | Three panels. The context panel shows only the conversation's own history.                   |
+| Support      | `TicketInbox` (`ticket-inbox.tsx`), `TicketComposer` (`ticket-composer.tsx`), `TicketInvestigationPanel` (`ticket-investigation.tsx`), `TicketStatusIcon`, `PriorityIcon`, `Avatar` (`ticket-icons.tsx`), `support.tsx` | Three-panel desk. The investigation panel separates verified findings from suspected causes. |
+| MCP          | `McpConnectionWizard` (`mcp-wizard.tsx`), `mcp-forms.tsx`, `environment-card.tsx`                                                                                                                                       | Four-step wizard; credential (write-only) and policy forms.                                  |
+| Knowledge    | `knowledge-forms.tsx`                                                                                                                                                                                                   | Upload and collection forms.                                                                 |
+| Automation   | `automation.tsx`, `workflow-editor.tsx`, `workflow-approval.tsx`, `trigger-fields.tsx`                                                                                                                                  | Agents, workflow steps, approvals, triggers.                                                 |
+| Billing      | `billing.tsx`, `exports.tsx`                                                                                                                                                                                            | Plan notices, plan cards, data exports.                                                      |
+| Usage        | `daily-spend-chart.tsx`                                                                                                                                                                                                 | Simple bar chart (dataviz rules: one hue, labelled axis, table fallback).                    |
+| Marketing    | `marketing.tsx` (`Eyebrow`, `SectionHeader`, `PageHero`), `hero-preview.tsx`, `nav-link.tsx`                                                                                                                            | Marketing site only. The hero preview is labelled as an illustration with example data.      |
 
 ## Planned
 
@@ -73,5 +75,4 @@ From the brief, added when their screens are built:
   (React Flow).
 - **Data views:** `DataTable` (TanStack Table: sort, filter, column visibility, pagination),
   `ChartPanel` (Recharts).
-- **Wizards:** `ConnectionWizard` (MCP setup).
 - **Switchers:** `ProjectSwitcher` and `EnvironmentSwitcher` in the header.

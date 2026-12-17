@@ -31,13 +31,18 @@ The main journeys through Zion, step by step, with the screens they use
 
 ## 3. Connect an MCP server
 
-1. MCP Manager → New MCP connection: project, environment, name, URL (https only; private
-   addresses are refused) and authentication.
+1. MCP Manager → Connect a server opens the wizard:
+   - **Server:** environment, name (the tool prefix preview updates as you type), URL (private
+     addresses are refused) and an optional prefix.
+   - **Authentication:** bearer token, API key header or none.
+   - **Limits:** timeout and calls per minute.
+   - **Review:** check everything, then Register connection.
 2. Credentials are encrypted on the server and never shown again.
-3. Test the connection, then discover its tools.
+3. The connection opens with a setup checklist: Test, Discover tools, Review tools, Activate.
+   Each step shows only when the one before it is done.
 4. Review each tool: risk class, allowed or needs approval. Production requires approval for
    writes (four-eyes).
-5. Health appears on the connection, on Overview → Integration health and in the metric strip.
+5. Health appears on the Health tab, on Overview → Integration health and in the metric strip.
 
 ## 4. Ask the AI about a project
 
@@ -55,14 +60,17 @@ The main journeys through Zion, step by step, with the screens they use
 
 ## 5. Support ticket to customer reply
 
-1. A ticket arrives from an integration (GitHub, Zoho Desk, signed webhook) or is created by
-   hand. Support Tickets → Open.
+1. A ticket arrives from an integration (GitHub, Zoho Desk, signed webhook) or
+   is created by hand (Support Tickets → New ticket, optionally starting an investigation at
+   once). It appears in the inbox under Open; Mine shows tickets assigned to you.
 2. Optional AI classification suggests a category and priority; applying it is a person's
    choice.
 3. Investigate: the investigation gathers evidence with read-only tools, knowledge and the
    repository. It then lists **verified facts** with evidence references separately from
    **hypotheses**, which are marked not verified.
-4. A reply draft is created. A person edits it and **submits it for approval**.
+4. A reply draft is created from the composer's Reply mode (or by the investigation). A person
+   edits it and **submits it for approval**. Internal notes and logged customer messages go
+   through the same composer.
 5. A different owner, admin or manager **approves the exact text** (no self-approval). Only then
    is it sent.
 6. Proposed code changes and tests follow the same proposal → review path. The resolution can be
@@ -105,5 +113,7 @@ The main journeys through Zion, step by step, with the screens they use
 
 - **Ctrl/⌘ K, then type a page name, then Enter:** go anywhere.
 - **Ctrl/⌘ B:** collapse the sidebar for a wider work area.
+- **In the Support Desk:** j and k move through the inbox, / searches it, Ctrl/⌘ Enter sends
+  from the composer.
 - **In the AI Workspace:** Enter sends and Shift+Enter adds a new line. The context panel button
   hides the right panel.

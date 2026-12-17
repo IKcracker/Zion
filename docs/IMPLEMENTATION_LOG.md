@@ -1459,3 +1459,55 @@ None.
 - **Container images:** the last Dockerfile change (direct tsx and next commands) has not been
   smoke-tested in a container.
 - **CI:** the branch has not run through CI.
+
+### Support Desk and MCP wizard (ZION-128) · 2026-12-17
+
+Frontend only; no API, database or permission changes.
+
+**Built**
+
+- **Support Desk, three panels** (`tickets/layout.tsx`, `tickets/[ticketId]`, `tickets/new`):
+  - The inbox is a layout, so it stays in place while tickets change: views (Open, Mine, No
+    project, All), search, priority and project filters, j/k and / shortcuts.
+  - The ticket page reads as a conversation: the description first, then comments, status
+    changes, investigations and drafts in time order. A three-mode composer (reply draft,
+    internal note, customer message) sits at the bottom.
+  - The right panel holds the AI investigation (verified findings with evidence links kept apart
+    from suspected causes), the reply's approval state, ticket details with an assignee picker,
+    and AI triage.
+  - New ticket opens inside the desk and can start an investigation at once.
+- **MCP Manager:**
+  - The list has a summary strip and a richer table.
+  - `/mcp/new` is a four-step wizard (server, authentication, limits, review) that calls the
+    existing create action. Server errors link back to the step holding the field.
+  - The connection page has a setup checklist driven by the connection's real state, plus tabs:
+    Overview, Tools, Permissions, Authentication, Execution logs, Health and Settings. There is
+    no Resources tab, because the gateway exposes tools only.
+- **Shared pieces:** `TabNav`, `StatStrip`, `PanelSection`/`PanelRow` (now also used by the AI
+  context panel), `formatRelative`, `initialsOf`. Fixed sub-pages get their own breadcrumb leaf
+  ("New ticket", "New connection", "Access tokens").
+- **Layout fixes found on screenshots:**
+  - Scroll containers are `relative`, so screen-reader-only text no longer stretches the page
+    (the phone ticket page was 2,240 px tall).
+  - Root grids use `grid-cols-1`, so tab rows and step lists no longer push the page wider than
+    a phone.
+  - The environment label no longer repeats its kind ("Development (Development)").
+
+**Security:** assignment, status and triage still go through `PATCH /tickets/:id` with its
+server-side checks. The wizard posts to the same server action as before. Secrets are
+write-only and never rendered. Customer text stays labelled as data. The MCP tool-prefix preview
+mirrors the server rule in the browser and does not replace it.
+
+**Checks (actually run)**
+
+| Check                                                                                                    | Result                                                                 |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `tsc --noEmit` and ESLint (`apps/web`), Prettier                                                         | Pass                                                                   |
+| `turbo run build --filter=@zion/web`                                                                     | Pass                                                                   |
+| Accessibility audit, dark and light: default pages plus ticket, new ticket, wizard and 7 connection tabs | 0 WCAG A/AA violations                                                 |
+| Screenshots, 1440×900 dark and light, 390×844 phone                                                      | No console errors or CSP reports; no page wider than 390 px on phone   |
+| Wizard end to end                                                                                        | Registered a connection; a duplicate showed the server error on Review |
+
+The unit and integration tests were not run: nothing under them changed. A temporary review
+organisation and account were created for the screenshots and audit and then deleted (back to 11
+organisations and 25 accounts).
