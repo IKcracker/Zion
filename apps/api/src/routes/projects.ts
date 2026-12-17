@@ -7,6 +7,7 @@ import {
   createProjectSchema,
   idSchema,
   listProjectsQuery,
+  organisationScopeQuery,
   updateEnvironmentSchema,
   updateProjectSchema,
 } from "@zion/validators";
@@ -250,6 +251,25 @@ export async function projectRoutes(app: FastifyInstance, { db }: ApiDeps) {
   });
 
   // ── Environments ──────────────────────────────────────────────
+  // Every environment the caller can see in the organisation, for the header's scope switcher.
+  // RLS applies the same rules as the per-project list: hidden projects and restricted
+  // environments the caller is not a member of are left out.
+  app.get("/environments", async (request) => {
+    const query = organisationScopeQuery.parse(request.query);
+    return ok(
+      request,
+      await scoped(request, async (tx) => {
+        await requireMember(tx, query.organisationId);
+        return many(
+          tx,
+          `select ${ENV_COLUMNS} from public.project_environments e where e.organisation_id = $1
+           order by e.project_id, array_position(array['development','testing','uat','production','sandbox']::public.environment_kind[], e.kind), e.name`,
+          [query.organisationId],
+        );
+      }),
+    );
+  });
+
   app.get("/projects/:id/environments", async (request) => {
     const { id } = params.parse(request.params);
     return ok(

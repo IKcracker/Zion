@@ -131,6 +131,10 @@ describe("tenant isolation (Phase 1 acceptance)", () => {
       (await call("dev", "POST", "/clients", { organisationId: ids.orgA, name: "Nope" })).status,
     ).toBe(403);
     expect((await call("dev", "GET", `/projects/${ids.projectA}`)).status).toBe(404);
+    // The organisation-wide environment list follows the same rules (header scope switcher).
+    const orgEnvsBefore = await call("dev", "GET", `/environments?organisationId=${ids.orgA}`);
+    expect(orgEnvsBefore.body.data).toEqual([]);
+    expect((await call("bob", "GET", `/environments?organisationId=${ids.orgA}`)).status).toBe(404);
 
     // Once assigned, the project is visible but the restricted Production environment is not.
     expect(
@@ -144,6 +148,10 @@ describe("tenant isolation (Phase 1 acceptance)", () => {
     expect(kinds).not.toContain("production");
     const adminEnvs = await call("alice", "GET", `/projects/${ids.projectA}/environments`);
     expect(adminEnvs.body.data.map((e: { kind: string }) => e.kind)).toContain("production");
+    const orgEnvs = await call("dev", "GET", `/environments?organisationId=${ids.orgA}`);
+    expect(orgEnvs.body.data.map((e: { kind: string }) => e.kind).sort()).toEqual(
+      [...kinds].sort(),
+    );
   });
 
   it("protects the last owner and records an audit trail", async () => {
