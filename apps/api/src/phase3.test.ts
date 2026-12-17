@@ -478,6 +478,41 @@ describe("Phase 3 acceptance", () => {
     const usage = await call("alice", "GET", `/usage?organisationId=${ids.org}`);
     expect(usage.body.data.organisationSpend).toBeGreaterThanOrEqual(0.01);
     expect(usage.body.data.limits[0]).toMatchObject({ monthlyCostUsd: 0.01, projectId: null });
+    // Narrowed to a project: the caller's own spend there, and only the limits that apply to it.
+    await call("alice", "PUT", "/usage-limits", {
+      organisationId: ids.org,
+      projectId: ids.projectB,
+      monthlyCostUsd: 5,
+    });
+    const inA = await call(
+      "dev",
+      "GET",
+      `/usage?organisationId=${ids.org}&projectId=${ids.projectA}`,
+    );
+    expect(inA.body.data.mySpend).toBeGreaterThanOrEqual(0.01);
+    const inB = await call(
+      "dev",
+      "GET",
+      `/usage?organisationId=${ids.org}&projectId=${ids.projectB}`,
+    );
+    expect(inB.body.data.mySpend).toBe(0);
+    const limitsA = await call(
+      "alice",
+      "GET",
+      `/usage?organisationId=${ids.org}&projectId=${ids.projectA}`,
+    );
+    expect(limitsA.body.data.limits.map((l: { projectId: string | null }) => l.projectId)).toEqual([
+      null,
+    ]);
+    const limitsB = await call(
+      "alice",
+      "GET",
+      `/usage?organisationId=${ids.org}&projectId=${ids.projectB}`,
+    );
+    expect(limitsB.body.data.limits.map((l: { projectId: string | null }) => l.projectId)).toEqual([
+      null,
+      ids.projectB,
+    ]);
     // Usage rows are append-only.
     await expect(tdb.db.query("update public.ai_usage set cost_usd = 0")).rejects.toThrow(
       /append-only/,

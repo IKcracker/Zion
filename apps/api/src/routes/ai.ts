@@ -817,19 +817,23 @@ export async function aiRoutes(app: FastifyInstance, deps: ApiDeps) {
             scopeArgs,
           ),
         ]);
+        // With a project (the web app's working scope, D-075): the caller's own spend in it, and
+        // only the limits that apply to it (the organisation's and the project's).
         const mine = await one<{ spend: number }>(
           tx,
           `select coalesce(sum(cost_usd), 0)::float8 as spend from public.ai_usage
-           where organisation_id = $1 and user_id = auth.uid() and created_at >= date_trunc('month', now())`,
-          [query.organisationId],
+           where organisation_id = $1 and user_id = auth.uid() and created_at >= date_trunc('month', now())
+             and ($2::uuid is null or project_id = $2)`,
+          scopeArgs,
         );
         const limits = await many(
           tx,
           `select l.id, l.project_id, p.name as project_name, l.monthly_cost_usd::float8 as monthly_cost_usd,
              l.warn_percent, l.updated_at
            from public.usage_limits l left join public.projects p on p.id = l.project_id
-           where l.organisation_id = $1 order by l.project_id nulls first, p.name`,
-          [query.organisationId],
+           where l.organisation_id = $1 and ($2::uuid is null or l.project_id is null or l.project_id = $2)
+           order by l.project_id nulls first, p.name`,
+          scopeArgs,
         );
         return {
           monthStart: new Date(
