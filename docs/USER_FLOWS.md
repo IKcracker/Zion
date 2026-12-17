@@ -29,8 +29,8 @@ The main journeys through Zion, step by step, with the screens they use
 4. The project's status and health appear in the Overview projects table and under "Needs
    attention" when the project is at risk or off track.
 5. To work in one project, pick it in the header (and an environment if you like). MCP servers,
-   conversations, agents, workflows and reports then show that project, with a notice and "Show
-   all projects"; new items start there. Opening a project page also makes it the working
+   conversations, agents, workflows, reports, knowledge, execution logs and AI usage then show
+   that project, with a notice and "Show all projects"; new items start there. Opening a project page also makes it the working
    project.
 
 ## 3. Connect an MCP server

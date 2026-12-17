@@ -140,7 +140,7 @@ the stream (`PROVIDER_AUTH`, `PROVIDER_RATE_LIMITED`, `PROVIDER_UNAVAILABLE`,
 | GET      | `/conversations/:id/messages`                         | `{messages, attachments, toolCalls}` in order                                                                                                    |
 | POST     | `/conversations/:id/messages`                         | Creator; `{text, attachments?}` → `text/event-stream` (below); 409 if a reply is running; 402 over budget                                        |
 | POST     | `/conversations/:id/cancel`                           | Creator; stops the running reply (or closes out an orphaned one) → `{cancelled}`                                                                 |
-| GET      | `/usage?organisationId=&projectId=`                   | Month-to-date spend (organisation, own, per project), by model, limits; scope depends on role                                                    |
+| GET      | `/usage?organisationId=&projectId=`                   | Month-to-date spend (organisation, own, per project), by model, limits; scope depends on role. With `projectId`, own spend and limits narrow too |
 | PUT      | `/usage-limits`                                       | Admin; `{organisationId, projectId?, monthlyCostUsd, warnPercent?}`; upsert per scope                                                            |
 | DELETE   | `/usage-limits/:id`                                   | Admin                                                                                                                                            |
 

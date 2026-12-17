@@ -1562,3 +1562,37 @@ ignored. The new endpoint relies on the same RLS as the per-project list.
 
 A temporary review organisation with three projects was created for the checks and then deleted
 (back to 11 organisations and 25 accounts).
+
+### Knowledge Base, Execution logs and AI usage follow the working scope (ZION-128, D-075) · 2026-12-17
+
+**Built**
+
+- **Knowledge Base:** with a header project, the page shows the collections that project's
+  assistant can cite: shared ones, its client's and its own. A notice says "Showing n of m
+  collections available to …". "New collection" starts on the project.
+- **Execution logs:** the run list asks the API for the project's runs (`projectId`), so the
+  newest 100 are that project's. The empty list says "No runs in …".
+- **AI usage:** the API narrows the daily chart, breakdowns and models table to the project. The
+  page then shows:
+  - Figures: the project's spend, your spend in it, and the organisation's total.
+  - Hidden: "By client" and "By project", which would repeat the total.
+  - Limits: only the ones that apply (organisation and project). "Set a limit" starts on the
+    project.
+- **API:** `GET /usage` with `projectId` now narrows the caller's own spend and the limits list
+  too. Without `projectId` nothing changes (the Overview's figures are unaffected).
+- **`ScopeNotice`:** counts are optional (for lists the API filtered), plus the wording "for" or
+  "available to", and "all environments" on pages without environments.
+- **Accessibility audit:** Execution logs is now in the default page list.
+
+**Checks (actually run)**
+
+| Check                                                                                                       | Result                                        |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `phase3.test.ts`, with new assertions for `/usage?projectId=` (own spend, limits)                           | 5/5                                           |
+| `turbo run lint typecheck build` for `@zion/web`, `@zion/api`                                               | 24/24 tasks                                   |
+| Accessibility audit, Freight tracker · Production chosen, dark and light (30 pages each) and Execution logs | 0 WCAG A/AA violations                        |
+| Accessibility audit, nothing chosen: Knowledge Base, AI usage, Execution logs                               | 0 violations                                  |
+| Screenshots of the three pages, scoped                                                                      | Correct counts and wording; no console errors |
+
+A temporary review organisation was created for the checks and then deleted (back to 11
+organisations and 25 accounts).

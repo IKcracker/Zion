@@ -864,8 +864,15 @@ one of its environments. Zion remembers the choice per organisation in a cookie
   and Linear.
 - **Approvals are not filtered:** an approver must not miss a production request because of an
   earlier choice.
-- **Overview and organisation pages are not filtered:** usage and administration are not
-  filtered either.
+- **Overview and organisation pages are not filtered:** administration is not filtered either.
+- **Added the same day: Knowledge Base, Execution logs and AI usage.**
+  - **Knowledge Base** shows what the project's assistant can cite: shared collections, the
+    project's client's collections and its own.
+  - **Execution logs and AI usage** are filtered by the API (`projectId`), so a busy
+    organisation's newest 100 runs cannot crowd the project's runs out. On AI usage, the caller's
+    own spend and the limits list (the organisation's and the project's) follow the project too.
+    The organisation's total stays as context.
+  - **Environments:** none of the three record one, so the notice says "all environments".
 
 **The scope is a preference, never authorisation.** Pages still fetch through the API, which
 applies its own rules, and the scope only narrows what comes back. A stored project or
