@@ -12,7 +12,11 @@ export async function getScopeGroups(organisationId: string): Promise<ScopeGroup
       project: `${project.code} · ${project.name}`,
       options: (await apiGet<Environment[]>(`/projects/${project.id}/environments`)).map((env) => ({
         value: `${project.id}:${env.id}`,
-        label: `${env.name} (${label(env.kind)})`,
+        // "Production (Production)" reads as a stutter: name the kind only when it differs.
+        label:
+          env.name.toLowerCase() === env.kind.toLowerCase()
+            ? env.name
+            : `${env.name} (${label(env.kind)})`,
       })),
     })),
   );
